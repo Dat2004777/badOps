@@ -30,9 +30,8 @@ public class MemberService {
     public MemberResponseDTO deleteMember(Long id) {
         Member member = memberRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy thành viên ID: " + id));
-        member.setIsDeleted(true);
-        Member savedMember = memberRepository.save(member);
-        return mapToResponse(savedMember);
+        memberRepository.delete(member);
+        return mapToResponse(member);
     }
 
     @Transactional
@@ -58,6 +57,7 @@ public class MemberService {
                 .id(member.getId())
                 .fullName(member.getFullName())
                 .createdAt(member.getCreatedAt())
+                .updatedAt(member.getUpdatedAt())
                 .build();
     }
 }

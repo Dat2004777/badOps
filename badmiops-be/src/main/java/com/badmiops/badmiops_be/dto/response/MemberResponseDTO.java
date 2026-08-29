@@ -8,7 +8,9 @@ import lombok.Data;
 @Data
 @Builder
 public class MemberResponseDTO {
+
     private Long id;
     private String fullName;
     private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
 }

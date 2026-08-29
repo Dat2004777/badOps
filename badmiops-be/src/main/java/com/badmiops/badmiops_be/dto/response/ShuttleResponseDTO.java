@@ -1,6 +1,5 @@
 package com.badmiops.badmiops_be.dto.response;
 
-import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.LocalDateTime;
 
