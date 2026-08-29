@@ -1,4 +1,4 @@
-package com.badmiops.badmiops_be.dto.respone;
+package com.badmiops.badmiops_be.dto.response;
 
 import java.time.LocalDateTime;
 

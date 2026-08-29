@@ -14,16 +14,17 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.badmiops.badmiops_be.dto.request.MemberRequestDTO;
-import com.badmiops.badmiops_be.dto.respone.MemberResponseDTO;
+import com.badmiops.badmiops_be.dto.response.MemberResponseDTO;
 import com.badmiops.badmiops_be.service.MemberService;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
-@RequestMapping("/api/members")
+@RequestMapping("/members")
 @RequiredArgsConstructor
 public class MemberController {
+
     private final MemberService memberService;
 
     @GetMapping

@@ -7,7 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.badmiops.badmiops_be.dto.request.MemberRequestDTO;
-import com.badmiops.badmiops_be.dto.respone.MemberResponseDTO;
+import com.badmiops.badmiops_be.dto.response.MemberResponseDTO;
 import com.badmiops.badmiops_be.model.Member;
 import com.badmiops.badmiops_be.repository.MemberRepository;
 
