@@ -17,12 +17,15 @@ import com.badmiops.badmiops_be.dto.request.MemberRequestDTO;
 import com.badmiops.badmiops_be.dto.response.MemberResponseDTO;
 import com.badmiops.badmiops_be.service.MemberService;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping("/members")
 @RequiredArgsConstructor
+@Tag(name = "Member Management", description = "APIs quản lý danh sách và trạng thái thành viên câu lạc bộ")
 public class MemberController {
 
     private final MemberService memberService;
