@@ -34,6 +34,11 @@ public class Court {
     @Column(name = "price_per_hour", nullable = false)
     private BigInteger pricePerHour;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 20)
+    @Builder.Default
+    private CourtStatus status = CourtStatus.IN_USE;
+
     @Column(name = "is_deleted", nullable = false)
     @Builder.Default
     private Boolean isDeleted = false;
@@ -45,4 +50,9 @@ public class Court {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
+
+    public enum CourtStatus {
+        IN_USE,
+        STOPPED
+    }
 }
