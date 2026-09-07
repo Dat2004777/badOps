@@ -8,8 +8,8 @@ import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
-import com.badmiops.badmiops_be.dto.request.Shuttle.ShuttleCreateRequestDTO;
-import com.badmiops.badmiops_be.dto.request.Shuttle.ShuttleUpdateRequestDTO;
+import com.badmiops.badmiops_be.dto.request.shuttle.ShuttleCreateRequestDTO;
+import com.badmiops.badmiops_be.dto.request.shuttle.ShuttleUpdateRequestDTO;
 import com.badmiops.badmiops_be.dto.response.ShuttleResponseDTO;
 import com.badmiops.badmiops_be.model.Shuttle;
 import com.badmiops.badmiops_be.repository.ShuttleRepository;

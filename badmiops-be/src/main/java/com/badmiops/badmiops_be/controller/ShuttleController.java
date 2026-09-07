@@ -13,17 +13,19 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.badmiops.badmiops_be.dto.request.Shuttle.ShuttleCreateRequestDTO;
-import com.badmiops.badmiops_be.dto.request.Shuttle.ShuttleUpdateRequestDTO;
+import com.badmiops.badmiops_be.dto.request.shuttle.ShuttleCreateRequestDTO;
+import com.badmiops.badmiops_be.dto.request.shuttle.ShuttleUpdateRequestDTO;
 import com.badmiops.badmiops_be.dto.response.ShuttleResponseDTO;
 import com.badmiops.badmiops_be.service.ShuttleService;
 
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping("/shuttles")
 @RequiredArgsConstructor
+@Tag(name = "Shuttle Management", description = "APIs quản lý danh sách và trạng thái cầu")
 public class ShuttleController {
 
     private final ShuttleService shuttleService;

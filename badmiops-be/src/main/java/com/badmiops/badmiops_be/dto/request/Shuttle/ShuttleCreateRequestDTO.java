@@ -1,8 +1,6 @@
-package com.badmiops.badmiops_be.dto.request.Shuttle;
+package com.badmiops.badmiops_be.dto.request.shuttle;
 
 import java.math.BigInteger;
-
-import com.badmiops.badmiops_be.model.Shuttle.ShuttleStatus;
 
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;

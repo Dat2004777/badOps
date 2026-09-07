@@ -1,4 +1,4 @@
-package com.badmiops.badmiops_be.dto.request.Shuttle;
+package com.badmiops.badmiops_be.dto.request.shuttle;
 
 import java.math.BigInteger;
 

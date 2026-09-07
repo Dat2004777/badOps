@@ -1,6 +1,5 @@
 package com.badmiops.badmiops_be.model;
 
-import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.LocalDateTime;
 
