@@ -1,0 +1,87 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Member {
+  id        Int      @id @default(autoincrement())
+  fullName  String   @map("full_name")
+  isDeleted Boolean  @default(false) @map("is_deleted")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Đổi thành quan hệ với bảng trung gian
+  sessionMembers PlaySessionMember[]
+
+  @@map("members")
+}
+
+model Court {
+  id           Int      @id @default(autoincrement())
+  courtName    String   @map("court_name")
+  pricePerHour Int      @map("price_per_hour")
+  status       String   @default("IN_USE") // IN_USE, STOPPED
+  isDeleted    Boolean  @default(false) @map("is_deleted")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  playSessions PlaySession[]
+
+  @@map("courts")
+}
+
+model Shuttle {
+  id                Int      @id @default(autoincrement())
+  shuttleName       String   @map("shuttle_name")
+  remainingQuantity Int      @default(0) @map("remaining_quantity")
+  tubeImportPrice   Int      @map("tube_import_price")
+  pieceCostPrice    Int      @map("piece_cost_price")
+  pieceSellPrice    Int?     @map("piece_sell_price")
+  piecesPerTube     Int      @default(12) @map("pieces_per_tube")
+  status            String   @default("IN_USE") // IN_USE, STOPPED
+  isDeleted         Boolean  @default(false) @map("is_deleted")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  playSessions PlaySession[]
+
+  @@map("shuttles")
+}
+
+model PlaySession {
+  id                  Int       @id @default(autoincrement())
+  courtId             Int       @map("court_id")
+  shuttleId           Int?      @map("shuttle_id") // Loại cầu đã dùng trong buổi (optional)
+  startTime           DateTime  @map("start_time")
+  endTime             DateTime  @map("end_time")
+  shuttlecocksUsed    Int       @default(0) @map("shuttlecocks_used")
+  totalCourtFee       Int       @map("total_court_fee")
+  totalShuttlecockFee Int       @map("total_shuttlecock_fee")
+  totalServiceFee     Int       @default(0) @map("total_service_fee")
+  grandTotal          Int       @map("grand_total")
+  createdAt           DateTime  @default(now()) @map("created_at")
+
+  court   Court               @relation(fields: [courtId], references: [id])
+  shuttle Shuttle?            @relation(fields: [shuttleId], references: [id])
+  members PlaySessionMember[] // Quan hệ 1 - N với bảng trung gian
+
+  @@map("play_sessions")
+}
+
+model PlaySessionMember {
+  id            Int      @id @default(autoincrement())
+  playSessionId Int      @map("play_session_id")
+  memberId      Int      @map("member_id")
+  amount        Int      @default(0) @map("amount") // Tiền chia cho từng người
+  note          String?  @map("note") // Ghi chú (vd: đi muộn 30p, bao nước...)
+  isPaid        Boolean  @default(false) @map("is_paid") // Đã trả tiền chưa
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  playSession PlaySession @relation(fields: [playSessionId], references: [id], onDelete: Cascade)
+  member      Member      @relation(fields: [memberId], references: [id])
+
+  @@unique([playSessionId, memberId]) // Chặn trùng 1 người trong cùng 1 buổi
+  @@map("play_session_members")
+}
