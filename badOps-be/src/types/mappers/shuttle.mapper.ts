@@ -1,5 +1,6 @@
 import { Shuttle } from "@prisma/client";
-import { ShuttleResponseDto, ShuttleStatus } from "../dtos";
+import { ShuttleStatus } from "../../schema/shuttle.schema";
+import { ShuttleResponseDto } from "../dtos/shuttle.dto";
 
 export const toShuttleResponse = (entity: Shuttle): ShuttleResponseDto => {
   const pieceProfit =

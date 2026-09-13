@@ -1,6 +1,7 @@
 import prisma from "../config/prisma";
-import { CreateShuttleDto, ShuttleResponseDto, UpdateShuttleDto } from "../types/dtos/shuttle.dto";
-import { toShuttleResponse } from "../types/mappers";
+import { CreateShuttleDto, UpdateShuttleDto } from "../schema/shuttle.schema";
+import { ShuttleResponseDto } from "../types/dtos/shuttle.dto";
+import { toShuttleResponse } from "../types/mappers/shuttle.mapper";
 import { findActiveById } from "../utils/prisma.utils";
 
 export const shuttleService = {

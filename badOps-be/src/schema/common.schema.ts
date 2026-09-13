@@ -1,5 +1,8 @@
 import { z } from "zod";
 
 export const ParamIdSchema = z.object({
-  id: z.string().regex(/^\d+$/, "ID không hợp lệ").transform(Number),
+  id: z.coerce
+    .number({ message: "ID phải là số" })
+    .int("ID phải là số nguyên")
+    .positive("ID không hợp lệ"),
 });

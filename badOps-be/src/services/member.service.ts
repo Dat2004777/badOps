@@ -1,6 +1,7 @@
 import prisma from "../config/prisma";
-import { CreateMemberDto, UpdateMemberDto, MemberResponseDto } from "../types/dtos/member.dto";
-import { toMemberResponse } from "../types/mappers";
+import { CreateMemberDto, UpdateMemberDto } from "../schema/member.schema";
+import { MemberResponseDto } from "../types/dtos/member.dto";
+import { toMemberResponse } from "../types/mappers/member.mapper";
 import { findActiveById } from "../utils/prisma.utils";
 
 export const memberService = {
@@ -31,7 +32,7 @@ export const memberService = {
       where: { id },
       data,
     });
-    
+
     return toMemberResponse(member);
   },
 

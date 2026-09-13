@@ -7,7 +7,8 @@
   },
   "servers": [
     {
-      "url": "http://localhost:5000/api"
+      "url": "http://localhost:5000/api",
+      "description": "Local Development Server"
     }
   ],
   "paths": {
@@ -27,7 +28,14 @@
               }
             }
           },
-          "500": { "description": "Lỗi server" }
+          "500": {
+            "description": "Lỗi server",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
         }
       },
       "post": {
@@ -50,8 +58,22 @@
               }
             }
           },
-          "400": { "description": "Dữ liệu không hợp lệ" },
-          "500": { "description": "Lỗi server" }
+          "400": {
+            "description": "Dữ liệu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationErrorResponse" }
+              }
+            }
+          },
+          "500": {
+            "description": "Lỗi server",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
         }
       }
     },
@@ -60,7 +82,13 @@
         "tags": ["Members"],
         "summary": "Chi tiết thành viên",
         "parameters": [
-          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID thành viên",
+            "schema": { "type": "integer" }
+          }
         ],
         "responses": {
           "200": {
@@ -71,18 +99,46 @@
               }
             }
           },
-          "400": { "description": "ID không hợp lệ" },
-          "404": { "description": "Không tìm thấy thành viên" },
-          "500": { "description": "Lỗi server" }
+          "400": {
+            "description": "Tham số đường dẫn không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationErrorResponse" }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy thành viên",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "500": {
+            "description": "Lỗi server",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
         }
       },
       "put": {
         "tags": ["Members"],
         "summary": "Cập nhật thành viên",
         "parameters": [
-          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID thành viên",
+            "schema": { "type": "integer" }
+          }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": { "$ref": "#/components/schemas/UpdateMemberDto" }
@@ -98,16 +154,43 @@
               }
             }
           },
-          "400": { "description": "Dữ liệu không hợp lệ" },
-          "404": { "description": "Không tìm thấy thành viên" },
-          "500": { "description": "Lỗi server" }
+          "400": {
+            "description": "Dữ liệu hoặc tham số không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationErrorResponse" }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy thành viên để cập nhật",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "500": {
+            "description": "Lỗi server",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
         }
       },
       "delete": {
         "tags": ["Members"],
         "summary": "Xóa mềm thành viên",
         "parameters": [
-          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID thành viên",
+            "schema": { "type": "integer" }
+          }
         ],
         "responses": {
           "200": {
@@ -124,9 +207,30 @@
               }
             }
           },
-          "400": { "description": "ID không hợp lệ" },
-          "404": { "description": "Không tìm thấy thành viên" },
-          "500": { "description": "Lỗi server" }
+          "400": {
+            "description": "Tham số đường dẫn không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationErrorResponse" }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy thành viên để xóa",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "500": {
+            "description": "Lỗi server",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
         }
       }
     },
@@ -146,7 +250,14 @@
               }
             }
           },
-          "500": { "description": "Lỗi server" }
+          "500": {
+            "description": "Lỗi server",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
         }
       },
       "post": {
@@ -169,8 +280,22 @@
               }
             }
           },
-          "400": { "description": "Dữ liệu không hợp lệ" },
-          "500": { "description": "Lỗi server" }
+          "400": {
+            "description": "Dữ liệu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationErrorResponse" }
+              }
+            }
+          },
+          "500": {
+            "description": "Lỗi server",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
         }
       }
     },
@@ -179,7 +304,13 @@
         "tags": ["Courts"],
         "summary": "Chi tiết sân cầu lông",
         "parameters": [
-          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID sân",
+            "schema": { "type": "integer" }
+          }
         ],
         "responses": {
           "200": {
@@ -190,18 +321,46 @@
               }
             }
           },
-          "400": { "description": "ID không hợp lệ" },
-          "404": { "description": "Không tìm thấy sân" },
-          "500": { "description": "Lỗi server" }
+          "400": {
+            "description": "Tham số đường dẫn không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationErrorResponse" }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy sân cầu lông",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "500": {
+            "description": "Lỗi server",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
         }
       },
       "put": {
         "tags": ["Courts"],
         "summary": "Cập nhật sân cầu lông",
         "parameters": [
-          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID sân",
+            "schema": { "type": "integer" }
+          }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": { "$ref": "#/components/schemas/UpdateCourtDto" }
@@ -217,16 +376,43 @@
               }
             }
           },
-          "400": { "description": "Dữ liệu không hợp lệ" },
-          "404": { "description": "Không tìm thấy sân" },
-          "500": { "description": "Lỗi server" }
+          "400": {
+            "description": "Dữ liệu hoặc tham số không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationErrorResponse" }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy sân để cập nhật",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "500": {
+            "description": "Lỗi server",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
         }
       },
       "delete": {
         "tags": ["Courts"],
         "summary": "Xóa mềm sân cầu lông",
         "parameters": [
-          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID sân",
+            "schema": { "type": "integer" }
+          }
         ],
         "responses": {
           "200": {
@@ -243,9 +429,30 @@
               }
             }
           },
-          "400": { "description": "ID không hợp lệ" },
-          "404": { "description": "Không tìm thấy sân" },
-          "500": { "description": "Lỗi server" }
+          "400": {
+            "description": "Tham số đường dẫn không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationErrorResponse" }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy sân để xóa",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "500": {
+            "description": "Lỗi server",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
         }
       }
     },
@@ -265,7 +472,14 @@
               }
             }
           },
-          "500": { "description": "Lỗi server" }
+          "500": {
+            "description": "Lỗi server",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
         }
       },
       "post": {
@@ -288,8 +502,22 @@
               }
             }
           },
-          "400": { "description": "Dữ liệu không hợp lệ" },
-          "500": { "description": "Lỗi server" }
+          "400": {
+            "description": "Dữ liệu không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationErrorResponse" }
+              }
+            }
+          },
+          "500": {
+            "description": "Lỗi server",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
         }
       }
     },
@@ -298,7 +526,13 @@
         "tags": ["Shuttles"],
         "summary": "Chi tiết loại cầu",
         "parameters": [
-          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID cầu",
+            "schema": { "type": "integer" }
+          }
         ],
         "responses": {
           "200": {
@@ -309,18 +543,46 @@
               }
             }
           },
-          "400": { "description": "ID không hợp lệ" },
-          "404": { "description": "Không tìm thấy cầu" },
-          "500": { "description": "Lỗi server" }
+          "400": {
+            "description": "Tham số đường dẫn không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationErrorResponse" }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy loại cầu",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "500": {
+            "description": "Lỗi server",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
         }
       },
       "put": {
         "tags": ["Shuttles"],
         "summary": "Cập nhật loại cầu",
         "parameters": [
-          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID cầu",
+            "schema": { "type": "integer" }
+          }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": { "$ref": "#/components/schemas/UpdateShuttleDto" }
@@ -336,16 +598,43 @@
               }
             }
           },
-          "400": { "description": "Dữ liệu không hợp lệ" },
-          "404": { "description": "Không tìm thấy cầu" },
-          "500": { "description": "Lỗi server" }
+          "400": {
+            "description": "Dữ liệu hoặc tham số không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationErrorResponse" }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy cầu để cập nhật",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "500": {
+            "description": "Lỗi server",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
         }
       },
       "delete": {
         "tags": ["Shuttles"],
         "summary": "Xóa mềm loại cầu",
         "parameters": [
-          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID cầu",
+            "schema": { "type": "integer" }
+          }
         ],
         "responses": {
           "200": {
@@ -362,9 +651,30 @@
               }
             }
           },
-          "400": { "description": "ID không hợp lệ" },
-          "404": { "description": "Không tìm thấy cầu" },
-          "500": { "description": "Lỗi server" }
+          "400": {
+            "description": "Tham số đường dẫn không hợp lệ",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationErrorResponse" }
+              }
+            }
+          },
+          "404": {
+            "description": "Không tìm thấy cầu để xóa",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "500": {
+            "description": "Lỗi server",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
         }
       }
     }
@@ -381,6 +691,30 @@
         "enum": ["IN_USE", "STOPPED"],
         "example": "IN_USE"
       },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "message": { "type": "string", "example": "Lỗi server" },
+          "error": { "type": "string" }
+        }
+      },
+      "ValidationErrorItem": {
+        "type": "object",
+        "properties": {
+          "field": { "type": "string", "example": "fullName" },
+          "message": { "type": "string", "example": "Họ và tên không được để trống" }
+        }
+      },
+      "ValidationErrorResponse": {
+        "type": "object",
+        "properties": {
+          "message": { "type": "string", "example": "Dữ liệu không hợp lệ" },
+          "errors": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ValidationErrorItem" }
+          }
+        }
+      },
       "CreateMemberDto": {
         "type": "object",
         "required": ["fullName"],
@@ -390,6 +724,7 @@
       },
       "UpdateMemberDto": {
         "type": "object",
+        "required": ["fullName"],
         "properties": {
           "fullName": { "type": "string", "example": "Nguyễn Văn B" }
         }
@@ -398,10 +733,7 @@
         "type": "object",
         "properties": {
           "id": { "type": "integer", "example": 1 },
-          "fullName": { "type": "string", "example": "Nguyễn Văn A" },
-          "isDeleted": { "type": "boolean", "example": false },
-          "createdAt": { "type": "string", "format": "date-time", "example": "2026-09-13T02:00:00.000Z" },
-          "updatedAt": { "type": "string", "format": "date-time", "example": "2026-09-13T02:00:00.000Z" }
+          "fullName": { "type": "string", "example": "Nguyễn Văn A" }
         }
       },
       "CreateCourtDto": {
@@ -409,12 +741,12 @@
         "required": ["courtName", "pricePerHour"],
         "properties": {
           "courtName": { "type": "string", "example": "Sân 1" },
-          "pricePerHour": { "type": "number", "example": 80000 },
-          "status": { "$ref": "#/components/schemas/CourtStatus" }
+          "pricePerHour": { "type": "number", "example": 80000 }
         }
       },
       "UpdateCourtDto": {
         "type": "object",
+        "required": ["courtName", "pricePerHour"],
         "properties": {
           "courtName": { "type": "string", "example": "Sân 1 VIP" },
           "pricePerHour": { "type": "number", "example": 100000 },
@@ -427,34 +759,32 @@
           "id": { "type": "integer", "example": 1 },
           "courtName": { "type": "string", "example": "Sân 1" },
           "pricePerHour": { "type": "number", "example": 80000 },
-          "status": { "$ref": "#/components/schemas/CourtStatus" },
-          "isDeleted": { "type": "boolean", "example": false },
-          "createdAt": { "type": "string", "format": "date-time", "example": "2026-09-13T02:00:00.000Z" },
-          "updatedAt": { "type": "string", "format": "date-time", "example": "2026-09-13T02:00:00.000Z" }
+          "status": { "$ref": "#/components/schemas/CourtStatus" }
         }
       },
       "CreateShuttleDto": {
         "type": "object",
-        "required": ["shuttleName", "tubeImportPrice", "piecesPerTube"],
+        "required": ["shuttleName", "tubeImportQuantity", "tubeImportPrice"],
         "properties": {
           "shuttleName": { "type": "string", "example": "Hải Yến Đỏ" },
-          "tubeImportPrice": { "type": "number", "example": 240000 },
-          "piecesPerTube": { "type": "integer", "example": 12 },
-          "remainingQuantity": { "type": "integer", "example": 24 },
-          "pieceCostPrice": { "type": "number", "example": 20000 },
-          "pieceSellPrice": { "type": "number", "example": 22000 },
-          "status": { "$ref": "#/components/schemas/ShuttleStatus" }
+          "tubeImportQuantity": { "type": "integer", "example": 10 },
+          "tubeImportPrice": { "type": "number", "example": 240000 }
         }
       },
       "UpdateShuttleDto": {
         "type": "object",
+        "required": [
+          "shuttleName",
+          "remainingQuantity",
+          "tubeImportQuantity",
+          "tubeImportPrice"
+        ],
         "properties": {
           "shuttleName": { "type": "string", "example": "Hải Yến Đỏ S77" },
-          "tubeImportPrice": { "type": "number", "example": 250000 },
-          "piecesPerTube": { "type": "integer", "example": 12 },
           "remainingQuantity": { "type": "integer", "example": 20 },
-          "pieceCostPrice": { "type": "number", "example": 20833 },
-          "pieceSellPrice": { "type": "number", "example": 23000 },
+          "tubeImportQuantity": { "type": "integer", "example": 10 },
+          "tubeImportPrice": { "type": "number", "example": 250000 },
+          "pieceSellPrice": { "type": "number", "nullable": true, "example": 23000 },
           "status": { "$ref": "#/components/schemas/ShuttleStatus" }
         }
       },
@@ -463,16 +793,14 @@
         "properties": {
           "id": { "type": "integer", "example": 1 },
           "shuttleName": { "type": "string", "example": "Hải Yến Đỏ" },
-          "remainingQuantity": { "type": "integer", "example": 24 },
+          "remainingQuantity": { "type": "integer", "example": 120 },
+          "tubeImportQuantity": { "type": "integer", "example": 10 },
           "tubeImportPrice": { "type": "number", "example": 240000 },
-          "pieceCostPrice": { "type": "number", "example": 20000 },
-          "pieceSellPrice": { "type": "number", "nullable": true, "example": 22000 },
           "pieceProfit": { "type": "number", "nullable": true, "example": 2000 },
           "piecesPerTube": { "type": "integer", "example": 12 },
-          "status": { "$ref": "#/components/schemas/ShuttleStatus" },
-          "isDeleted": { "type": "boolean", "example": false },
-          "createdAt": { "type": "string", "format": "date-time", "example": "2026-09-13T02:00:00.000Z" },
-          "updatedAt": { "type": "string", "format": "date-time", "example": "2026-09-13T02:00:00.000Z" }
+          "pieceCostPrice": { "type": "number", "example": 20000 },
+          "pieceSellPrice": { "type": "number", "nullable": true, "example": 22000 },
+          "status": { "$ref": "#/components/schemas/ShuttleStatus" }
         }
       }
     }

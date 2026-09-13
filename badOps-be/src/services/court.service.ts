@@ -1,6 +1,7 @@
 import prisma from "../config/prisma";
-import { CreateCourtDto, UpdateCourtDto, CourtResponseDto } from "../types/dtos/court.dto";
-import { toCourtResponse } from "../types/mappers";
+import { CreateCourtDto, UpdateCourtDto } from "../schema/court.schema";
+import { CourtResponseDto } from "../types/dtos/court.dto";
+import { toCourtResponse } from "../types/mappers/court.mapper";
 import { findActiveById } from "../utils/prisma.utils";
 
 export const courtService = {

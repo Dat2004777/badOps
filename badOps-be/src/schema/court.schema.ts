@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { CourtStatus } from "../types/dtos";
+
+export const CourtStatusEnum = z.enum(["IN_USE", "STOPPED"]);
 
 export const CreateCourtSchema = z.object({
   courtName: z.string().trim().min(1, "Tên sân không được để trống"),
@@ -9,4 +10,9 @@ export const CreateCourtSchema = z.object({
 export const UpdateCourtSchema = z.object({
   courtName: z.string().trim().min(1, "Tên sân không được để trống"),
   pricePerHour: z.number().nonnegative("Giá sân phải >= 0"),
+  status: CourtStatusEnum,
 });
+
+export type CourtStatus = z.infer<typeof CourtStatusEnum>;
+export type CreateCourtDto = z.infer<typeof CreateCourtSchema>;
+export type UpdateCourtDto = z.infer<typeof UpdateCourtSchema>;

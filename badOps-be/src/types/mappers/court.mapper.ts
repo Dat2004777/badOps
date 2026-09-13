@@ -1,5 +1,6 @@
 import { Court } from "@prisma/client";
-import { CourtResponseDto, CourtStatus } from "../dtos";
+import { CourtStatus } from "../../schema/court.schema";
+import { CourtResponseDto } from "../dtos/court.dto";
 
 export const toCourtResponse = (entity: Court): CourtResponseDto => ({
   id: entity.id,

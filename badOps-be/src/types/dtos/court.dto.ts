@@ -1,15 +1,4 @@
-export type CourtStatus = "IN_USE" | "STOPPED";
-
-export interface CreateCourtDto {
-  courtName: string;
-  pricePerHour: number;
-}
-
-export interface UpdateCourtDto {
-  courtName: string;
-  pricePerHour: number;
-  status: CourtStatus;
-}
+import { CourtStatus } from "../../schema/court.schema";
 
 export interface CourtResponseDto {
   id: number;
