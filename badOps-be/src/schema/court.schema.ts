@@ -4,12 +4,12 @@ export const CourtStatusEnum = z.enum(["IN_USE", "STOPPED"]);
 
 export const CreateCourtSchema = z.object({
   courtName: z.string().trim().min(1, "Tên sân không được để trống"),
-  pricePerHour: z.number().min(1, "Giá sân không được để trống"),
+  pricePerHour: z.number().int().min(1, "Giá sân không được để trống"),
 });
 
 export const UpdateCourtSchema = z.object({
   courtName: z.string().trim().min(1, "Tên sân không được để trống"),
-  pricePerHour: z.number().nonnegative("Giá sân phải >= 0"),
+  pricePerHour: z.number().int().nonnegative("Giá sân phải >= 0"),
   status: CourtStatusEnum,
 });
 

@@ -4,11 +4,9 @@ export interface ShuttleResponseDto {
   id: number;
   shuttleName: string;
   remainingQuantity: number;
-  tubeImportQuantity: number;
-  tubeImportPrice: number;
   pieceProfit: number | null;
   piecesPerTube: number;
-  pieceCostPrice: number;
+  pieceCostPrice: number | null;
   pieceSellPrice: number | null;
   status: ShuttleStatus;
 }

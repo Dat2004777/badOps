@@ -36,36 +36,48 @@ model Shuttle {
   id                 Int      @id @default(autoincrement())
   shuttleName        String   @map("shuttle_name")
   remainingQuantity  Int      @default(0) @map("remaining_quantity")
-  tubeImportQuantity Int      @map("tube_import_quantity")
-  tubeImportPrice    Int      @map("tube_import_price")
-  piecesPerTube      Int      @map("pieces_per_tube")
-  pieceCostPrice     Int      @map("piece_cost_price")
+  piecesPerTube      Int      @default(12) @map("pieces_per_tube")
+  pieceCostPrice     Int?     @map("piece_cost_price")
   pieceSellPrice     Int?     @map("piece_sell_price")
   status             String   @default("IN_USE") // IN_USE, STOPPED
   isDeleted          Boolean  @default(false) @map("is_deleted")
   createdAt          DateTime @default(now()) @map("created_at")
 
-  playSessions PlaySession[]
+  receipts           ShuttleReceipt[]
+  sessionShuttles    SessionShuttle[]
 
   @@map("shuttles")
+}
+
+model ShuttleReceipt {
+  id            Int      @id @default(autoincrement())
+  shuttleId     Int      @map("shuttle_id")
+  tubeQuantity  Int      @map("tube_quantity") // Số ống nhập
+  tubePrice     Int      @map("tube_price")    // Giá 1 ống nhập
+  pieceCost     Int      @map("piece_cost")    // <-- GIÁ VỐN 1 QUẢ CỦA LÔ NHẬP NÀY (= tubePrice / piecesPerTube)
+  totalAmount   Int      @map("total_amount")
+  importDate    DateTime @default(now()) @map("import_date")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  shuttle       Shuttle  @relation(fields: [shuttleId], references: [id])
+
+  @@map("shuttle_receipts")
 }
 
 model PlaySession {
   id                  Int       @id @default(autoincrement())
   courtId             Int       @map("court_id")
-  shuttleId           Int?      @map("shuttle_id") // Loại cầu đã dùng trong buổi (optional)
   startTime           DateTime  @map("start_time")
   endTime             DateTime  @map("end_time")
-  shuttlecocksUsed    Int       @default(0) @map("shuttlecocks_used")
   totalCourtFee       Int       @map("total_court_fee")
   totalShuttlecockFee Int       @map("total_shuttlecock_fee")
   totalServiceFee     Int       @default(0) @map("total_service_fee")
   grandTotal          Int       @map("grand_total")
   createdAt           DateTime  @default(now()) @map("created_at")
 
-  court   Court               @relation(fields: [courtId], references: [id])
-  shuttle Shuttle?            @relation(fields: [shuttleId], references: [id])
-  members PlaySessionMember[] // Quan hệ 1 - N với bảng trung gian
+  court               Court     @relation(fields: [courtId], references: [id])
+  shuttlesUsed        SessionShuttle[]
+  members             PlaySessionMember[] // Quan hệ 1 - N với bảng trung gian
 
   @@map("play_sessions")
 }
@@ -84,4 +96,19 @@ model PlaySessionMember {
 
   @@unique([playSessionId, memberId]) // Chặn trùng 1 người trong cùng 1 buổi
   @@map("play_session_members")
+}
+
+model SessionShuttle {
+  id            Int         @id @default(autoincrement())
+  playSessionId Int         @map("play_session_id")
+  shuttleId     Int         @map("shuttle_id")
+  quantity      Int         @map("quantity") // Số quả của loại này đã dùng (vd: 3 quả)
+  pricePerPiece Int         @map("price_per_piece") // Chốt giá bán 1 quả tại thời điểm đánh
+  totalPrice    Int         @map("total_price")     // quantity * pricePerPiece
+
+  playSession   PlaySession @relation(fields: [playSessionId], references: [id], onDelete: Cascade)
+  shuttle       Shuttle     @relation(fields: [shuttleId], references: [id])
+
+  @@unique([playSessionId, shuttleId])
+  @@map("session_shuttles")
 }

@@ -18,19 +18,11 @@ export const shuttleService = {
   },
 
   create: async (data: CreateShuttleDto): Promise<ShuttleResponseDto> => {
-    const piecesPerTube = 12;
-    const remainingQuantity = data.tubeImportQuantity * piecesPerTube;
-    const pieceCostPrice = Math.round(data.tubeImportPrice / piecesPerTube);
-
     const shuttle = await prisma.shuttle.create({
       data: {
-        shuttleName: data.shuttleName,
-        remainingQuantity,
-        tubeImportQuantity: data.tubeImportQuantity,
-        tubeImportPrice: data.tubeImportPrice,
-        piecesPerTube,
-        pieceCostPrice,
-        pieceSellPrice: null,
+        ...data,
+        pieceCostPrice: data.pieceCostPrice ?? null,
+        pieceSellPrice: data.pieceSellPrice ?? null,
       },
     });
 
@@ -41,17 +33,12 @@ export const shuttleService = {
     const existing = await findActiveById("shuttle", id);
     if (!existing) return null;
 
-    // Tính lại giá vốn
-    let pieceCostPrice = existing.pieceCostPrice;
-    if (data.tubeImportPrice !== undefined) {
-      pieceCostPrice = Math.round(data.tubeImportPrice / existing.piecesPerTube);
-    }
-
     const shuttle = await prisma.shuttle.update({
       where: { id },
       data: {
         ...data,
-        pieceCostPrice,
+        pieceCostPrice: data.pieceCostPrice ?? null,
+        pieceSellPrice: data.pieceSellPrice ?? null,
       },
     });
 
