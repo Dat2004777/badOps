@@ -1,33 +1,48 @@
 import prisma from "../config/prisma";
-import { CreateCourtDto, UpdateCourtDto } from "../types";
+import { CreateCourtDto, UpdateCourtDto, CourtResponseDto } from "../types/dtos/court.dto";
+import { toCourtResponse } from "../types/mappers";
+import { findActiveById } from "../utils/prisma.utils";
 
 export const courtService = {
-  getAll: async () => {
-    return prisma.court.findMany({
-      where: { isDeleted: false },
+  getAll: async (): Promise<CourtResponseDto[]> => {
+    const court = await prisma.court.findMany({
       orderBy: { createdAt: "desc" },
     });
+    return court.map(toCourtResponse);
   },
-  getById: async (id: number) => {
-    return prisma.court.findFirst({
-      where: { id, isDeleted: false },
-    });
+
+  getById: async (id: number): Promise<CourtResponseDto | null> => {
+    const court = await findActiveById("court", id);
+    return court ? toCourtResponse(court) : null;
   },
-  create: async (data: CreateCourtDto) => {
-    return prisma.court.create({
+
+  create: async (data: CreateCourtDto): Promise<CourtResponseDto> => {
+    const court = await prisma.court.create({
       data,
     });
+    return toCourtResponse(court);
   },
-  update: async (id: number, data: UpdateCourtDto) => {
-    return prisma.court.update({
+
+  update: async (id: number, data: UpdateCourtDto): Promise<CourtResponseDto | null> => {
+    const existing = await findActiveById("court", id);
+    if (!existing) return null;
+
+    const court = await prisma.court.update({
       where: { id },
       data,
     });
+
+    return toCourtResponse(court);
   },
-  delete: async (id: number) => {
-    return prisma.court.update({
+
+  delete: async (id: number): Promise<CourtResponseDto | null> => {
+    const existing = await findActiveById("court", id);
+    if (!existing) return null;
+
+    const court = await prisma.court.delete({
       where: { id },
-      data: { isDeleted: true },
     });
+
+    return toCourtResponse(court);
   },
 };

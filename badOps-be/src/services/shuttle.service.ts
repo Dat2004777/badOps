@@ -1,36 +1,70 @@
 import prisma from "../config/prisma";
-import {
-  CreateShuttleDto,
-  UpdateShuttleDto,
-} from "../types";
+import { CreateShuttleDto, ShuttleResponseDto, UpdateShuttleDto } from "../types/dtos/shuttle.dto";
+import { toShuttleResponse } from "../types/mappers";
+import { findActiveById } from "../utils/prisma.utils";
 
 export const shuttleService = {
-  getAll: async () => {
-    return await prisma.shuttle.findMany({
-      where: { isDeleted: false },
+  getAll: async (): Promise<ShuttleResponseDto[]> => {
+    const shuttle = await prisma.shuttle.findMany({
       orderBy: { createdAt: "desc" },
     });
+    return shuttle.map(toShuttleResponse);
   },
-  getById: async (id: number) => {
-    return await prisma.shuttle.findFirst({
-      where: { id, isDeleted: false },
+
+  getById: async (id: number): Promise<ShuttleResponseDto | null> => {
+    const shuttle = await findActiveById("shuttle", id);
+    return shuttle ? toShuttleResponse(shuttle) : null;
+  },
+
+  create: async (data: CreateShuttleDto): Promise<ShuttleResponseDto> => {
+    const piecesPerTube = 12;
+    const remainingQuantity = data.tubeImportQuantity * piecesPerTube;
+    const pieceCostPrice = Math.round(data.tubeImportPrice / piecesPerTube);
+
+    const shuttle = await prisma.shuttle.create({
+      data: {
+        shuttleName: data.shuttleName,
+        remainingQuantity,
+        tubeImportQuantity: data.tubeImportQuantity,
+        tubeImportPrice: data.tubeImportPrice,
+        piecesPerTube,
+        pieceCostPrice,
+        pieceSellPrice: null,
+      },
     });
+
+    return toShuttleResponse(shuttle);
   },
-  create: async (data: CreateShuttleDto) => {
-    return prisma.shuttle.create({
-      data,
-    });
-  },
-  update: async (id: number, data: UpdateShuttleDto) => {
-    return prisma.shuttle.update({
+
+  update: async (id: number, data: UpdateShuttleDto): Promise<ShuttleResponseDto | null> => {
+    const existing = await findActiveById("shuttle", id);
+    if (!existing) return null;
+
+    // Tính lại giá vốn
+    let pieceCostPrice = existing.pieceCostPrice;
+    if (data.tubeImportPrice !== undefined) {
+      pieceCostPrice = Math.round(data.tubeImportPrice / existing.piecesPerTube);
+    }
+
+    const shuttle = await prisma.shuttle.update({
       where: { id },
-      data,
+      data: {
+        ...data,
+        pieceCostPrice,
+      },
     });
+
+    return toShuttleResponse(shuttle);
   },
-  delete: async (id: number) => {
-    return prisma.shuttle.update({
+
+  delete: async (id: number): Promise<ShuttleResponseDto | null> => {
+    const existing = await findActiveById("shuttle", id);
+    if (!existing) return null;
+
+    const shuttle = await prisma.shuttle.delete({
       where: { id },
-      data: { isDeleted: true },
     });
+
+    return toShuttleResponse(shuttle);
   },
 };

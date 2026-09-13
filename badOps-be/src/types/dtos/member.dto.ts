@@ -3,5 +3,10 @@ export interface CreateMemberDto {
 }
 
 export interface UpdateMemberDto {
-  fullName?: string;
+  fullName: string;
+}
+
+export interface MemberResponseDto {
+  id: number;
+  fullName: string;
 }

@@ -5,78 +5,59 @@ export const memberController = {
   getAll: async (req: Request, res: Response) => {
     try {
       const data = await memberService.getAll();
-      res.json(data);
-    } catch (error) {
-      res.status(500).json({ message: "Lỗi lấy danh sách thành viên", error });
+      return res.status(200).json(data);
+    } catch (error: any) {
+      console.log("Lỗi tại getAll: memberController", error);
+      return res.status(500).json({ message: "Lỗi lấy danh sách thành viên", error: error?.message });
     }
   },
+
   getById: async (req: Request, res: Response) => {
     try {
       const id = Number(req.params.id);
-      if (isNaN(id)) {
-        return res.status(400).json({ message: "ID thành viên không hợp lệ" });
-      }
       const member = await memberService.getById(id);
-      if (!member) {
-        return res.status(404).json({ message: "Không tìm thấy thành viên" });
-      }
-      res.json(member);
-    } catch (error) {
-      res.status(500).json({ message: "Lỗi server", error });
+      if (!member) return res.status(404).json({ message: "Không tìm thấy thành viên" });
+      return res.status(200).json(member);
+    } catch (error: any) {
+      console.log("Lỗi tại getById: memberController", error);
+      return res.status(500).json({ message: "Lỗi server", error: error?.message });
     }
   },
+
   create: async (req: Request, res: Response) => {
     try {
-      const { fullName } = req.body;
-      if (!fullName || typeof fullName !== "string" || !fullName.trim()) {
-        return res
-          .status(400)
-          .json({ message: "Tên thành viên không được để trống" });
-      }
-      const newMember = await memberService.create({
-        fullName: fullName.trim(),
-      });
-      res.status(201).json(newMember);
-    } catch (error) {
-      res.status(500).json({ message: "Lỗi tạo thành viên", error });
+      const newMember = await memberService.create(req.body);
+      return res.status(201).json(newMember);
+    } catch (error: any) {
+      console.log("Lỗi tại create: memberController", error);
+      return res.status(500).json({ message: "Lỗi tạo thành viên", error: error?.message });
     }
   },
+
   update: async (req: Request, res: Response) => {
     try {
       const id = Number(req.params.id);
-      if (isNaN(id)) {
-        return res.status(400).json({ message: "ID thành viên không hợp lệ" });
-      }
-      const { fullName } = req.body;
-      const updateData: { fullName?: string } = {};
-
-      if (fullName !== undefined) {
-        if (typeof fullName !== "string" || !fullName.trim()) {
-          return res
-            .status(400)
-            .json({ message: "Tên thành viên không được để trống" });
-        }
-        updateData.fullName = fullName.trim();
-      }
-      const updated = await memberService.update(id, updateData);
-      res.json(updated);
-    } catch (error) {
-      res.status(500).json({ message: "Lỗi cập nhật thành viên", error });
+      const updatedMember = await memberService.update(id, req.body);
+      if (!updatedMember) return res.status(404).json({ message: "Không tìm thấy thành viên để cập nhật" });
+      return res.status(200).json(updatedMember);
+    } catch (error: any) {
+      console.log("Lỗi tại update: memberController", error);
+      return res.status(500).json({ message: "Lỗi cập nhật thành viên", error: error?.message });
     }
   },
+
   delete: async (req: Request, res: Response) => {
     try {
       const id = Number(req.params.id);
-      if (isNaN(id)) {
-        return res.status(400).json({ message: "ID thành viên không hợp lệ" });
-      }
       const deletedMember = await memberService.delete(id);
-      res.json({
+      if (!deletedMember) return res.status(404).json({ message: "Không tìm thấy thành viên để xóa" });
+      return res.status(200).json({
         message: "Xóa thành viên thành công",
         data: deletedMember,
       });
-    } catch (error) {
-      res.status(500).json({ message: "Lỗi xóa thành viên", error });
+    } catch (error: any) {
+      console.log("Lỗi tại delete: memberController", error);
+      return res.status(500).json({ message: "Lỗi xóa thành viên", error: error?.message });
     }
   },
 };

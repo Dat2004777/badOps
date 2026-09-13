@@ -12,7 +12,6 @@ model Member {
   fullName  String   @map("full_name")
   isDeleted Boolean  @default(false) @map("is_deleted")
   createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
 
   // Đổi thành quan hệ với bảng trung gian
   sessionMembers PlaySessionMember[]
@@ -34,16 +33,17 @@ model Court {
 }
 
 model Shuttle {
-  id                Int      @id @default(autoincrement())
-  shuttleName       String   @map("shuttle_name")
-  remainingQuantity Int      @default(0) @map("remaining_quantity")
-  tubeImportPrice   Int      @map("tube_import_price")
-  pieceCostPrice    Int      @map("piece_cost_price")
-  pieceSellPrice    Int?     @map("piece_sell_price")
-  piecesPerTube     Int      @default(12) @map("pieces_per_tube")
-  status            String   @default("IN_USE") // IN_USE, STOPPED
-  isDeleted         Boolean  @default(false) @map("is_deleted")
-  createdAt         DateTime @default(now()) @map("created_at")
+  id                 Int      @id @default(autoincrement())
+  shuttleName        String   @map("shuttle_name")
+  remainingQuantity  Int      @default(0) @map("remaining_quantity")
+  tubeImportQuantity Int      @map("tube_import_quantity")
+  tubeImportPrice    Int      @map("tube_import_price")
+  piecesPerTube      Int      @map("pieces_per_tube")
+  pieceCostPrice     Int      @map("piece_cost_price")
+  pieceSellPrice     Int?     @map("piece_sell_price")
+  status             String   @default("IN_USE") // IN_USE, STOPPED
+  isDeleted          Boolean  @default(false) @map("is_deleted")
+  createdAt          DateTime @default(now()) @map("created_at")
 
   playSessions PlaySession[]
 
