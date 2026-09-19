@@ -16,7 +16,6 @@ export const memberController = {
     try {
       const id = Number(req.params.id);
       const member = await memberService.getById(id);
-      if (!member) return res.status(404).json({ message: "Không tìm thấy thành viên" });
       return res.status(200).json(member);
     } catch (error: any) {
       console.log("Lỗi tại getById: memberController", error);
@@ -38,7 +37,6 @@ export const memberController = {
     try {
       const id = Number(req.params.id);
       const updatedMember = await memberService.update(id, req.body);
-      if (!updatedMember) return res.status(404).json({ message: "Không tìm thấy thành viên để cập nhật" });
       return res.status(200).json(updatedMember);
     } catch (error: any) {
       console.log("Lỗi tại update: memberController", error);
@@ -50,7 +48,6 @@ export const memberController = {
     try {
       const id = Number(req.params.id);
       const deletedMember = await memberService.delete(id);
-      if (!deletedMember) return res.status(404).json({ message: "Không tìm thấy thành viên để xóa" });
       return res.status(200).json({
         message: "Xóa thành viên thành công",
         data: deletedMember,
