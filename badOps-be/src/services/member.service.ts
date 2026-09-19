@@ -1,48 +1,62 @@
 import prisma from "../config/prisma";
 import { CreateMemberDto, UpdateMemberDto } from "../schema/member.schema";
-import { MemberResponseDto } from "../types/dtos/member.dto";
-import { toMemberResponse } from "../types/mappers/member.mapper";
-import { findActiveById } from "../utils/prisma.utils";
+
+const memberSelect = {
+  id: true,
+  fullName: true,
+} as const;
 
 export const memberService = {
-  getAll: async (): Promise<MemberResponseDto[]> => {
-    const member = await prisma.member.findMany({
+  getAll: async () => {
+    return await prisma.member.findMany({
+      select: memberSelect,
+      where: { isDeleted: false },
       orderBy: { createdAt: "desc" },
     });
-    return member.map(toMemberResponse);
   },
 
-  getById: async (id: number): Promise<MemberResponseDto | null> => {
-    const member = await findActiveById("member", id);
-    return member ? toMemberResponse(member) : null;
+  getById: async (id: number) => {
+    const member = await prisma.member.findUnique({
+      select: { ...memberSelect, isDeleted: true },
+      where: { id },
+    });
+
+    if (!member) {
+      throw new Error("Người dùng không tồn tại");
+    }
+
+    if (member.isDeleted) {
+      throw new Error("Người dùng đã bị xóa");
+    }
+
+    const { isDeleted, ...result } = member;
+    return result;
   },
 
-  create: async (data: CreateMemberDto): Promise<MemberResponseDto> => {
-    const member = await prisma.member.create({
+  create: async (data: CreateMemberDto) => {
+    return await prisma.member.create({
+      select: memberSelect,
       data,
     });
-    return toMemberResponse(member);
   },
 
-  update: async (id: number, data: UpdateMemberDto): Promise<MemberResponseDto | null> => {
-    const existing = await findActiveById("member", id);
-    if (!existing) return null;
+  update: async (id: number, data: UpdateMemberDto) => {
+    await memberService.getById(id);
 
-    const member = await prisma.member.update({
+    return await prisma.member.update({
+      select: memberSelect,
       where: { id },
       data,
     });
-
-    return toMemberResponse(member);
   },
 
-  delete: async (id: number): Promise<MemberResponseDto | null> => {
-    const existing = await findActiveById("member", id);
-    if (!existing) return null;
+  delete: async (id: number) => {
+    await memberService.getById(id);
 
-    const member = await prisma.member.delete({
+    return await prisma.member.update({
+      select: memberSelect,
       where: { id },
+      data: { isDeleted: true },
     });
-    return toMemberResponse(member);
   },
 };

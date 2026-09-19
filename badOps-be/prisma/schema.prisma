@@ -56,7 +56,7 @@ model ShuttleReceipt {
   tubePrice     Int      @map("tube_price")    // Giá 1 ống nhập
   pieceCost     Int      @map("piece_cost")    // <-- GIÁ VỐN 1 QUẢ CỦA LÔ NHẬP NÀY (= tubePrice / piecesPerTube)
   totalAmount   Int      @map("total_amount")
-  importDate    DateTime @default(now()) @map("import_date")
+  importDate    DateTime @map("import_date")
   createdAt     DateTime @default(now()) @map("created_at")
 
   shuttle       Shuttle  @relation(fields: [shuttleId], references: [id])
@@ -73,6 +73,8 @@ model PlaySession {
   totalShuttlecockFee Int       @map("total_shuttlecock_fee")
   totalServiceFee     Int       @default(0) @map("total_service_fee")
   grandTotal          Int       @map("grand_total")
+  note                String?   @map("note")
+  status              String    @default("INIT") @map("status") // cần xem lại
   createdAt           DateTime  @default(now()) @map("created_at")
 
   court               Court     @relation(fields: [courtId], references: [id])
