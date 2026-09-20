@@ -4,6 +4,7 @@ import dotenv from "dotenv";
 import swaggerUi from "swagger-ui-express";
 import swaggerDocument from "./docs/swagger.json";
 import rootRouter from "./routes";
+import { initSessionStatusJob } from "./utils/playSessionStatus.util";
 
 dotenv.config();
 
@@ -20,4 +21,6 @@ app.use("/api", rootRouter);
 app.listen(PORT, () => {
   console.log(`🚀 BadmiOps Server đang chạy tại: http://localhost:${PORT}`);
   console.log(`📄 Swagger UI Document: http://localhost:${PORT}/docs`);
+
+  initSessionStatusJob();
 });
