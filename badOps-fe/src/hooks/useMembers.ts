@@ -1,71 +1,96 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
-import { api } from "../lib/api";
-import type { CreateMemberDto, MemberResponseDto, UpdateMemberDto } from "../types/member";
-
-export const MEMBER_KEYS = {
-  all: ["members"] as const,
-  detail: (id: number) => ["members", id] as const,
-};
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { Member, CreateMemberDto, UpdateMemberDto } from "@/types/member";
+import { memberService } from "@/services/memberService";
 
 export function useMembers() {
-  return useQuery({
-    queryKey: MEMBER_KEYS.all,
-    queryFn: () => api.get<MemberResponseDto[]>("/api/members"),
-  });
-}
+  const [members, setMembers] = useState<Member[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isMutating, setIsMutating] = useState<boolean>(false);
+  const [searchTerm, setSearchTerm] = useState<string>("");
+  const [notice, setNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-export function useMember(id: number | null) {
-  return useQuery({
-    queryKey: MEMBER_KEYS.detail(id!),
-    queryFn: () => api.get<MemberResponseDto>(`/api/members/${id}`),
-    enabled: !!id,
-  });
-}
+  const fetchMembers = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const data = await memberService.getAll();
+      setMembers(Array.isArray(data) ? data : []);
+    } catch {
+      setNotice({ type: "error", text: "Không thể tải danh sách thành viên từ máy chủ" });
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
-export function useCreateMember() {
-  const queryClient = useQueryClient();
+  useEffect(() => {
+    fetchMembers();
+  }, [fetchMembers]);
 
-  return useMutation({
-    mutationFn: (data: CreateMemberDto) => api.post<MemberResponseDto>("/api/members", data),
-    onSuccess: (newMember) => {
-      queryClient.invalidateQueries({ queryKey: MEMBER_KEYS.all });
-      toast.success(`Đã thêm thành viên "${newMember.fullName}" thành công!`);
-    },
-    onError: (error: Error) => {
-      toast.error(error.message || "Thêm thành viên thất bại");
-    },
-  });
-}
+  const filteredMembers = useMemo(() => {
+    if (!searchTerm.trim()) return members;
+    const term = searchTerm.toLowerCase();
+    return members.filter((m) => m.fullName.toLowerCase().includes(term));
+  }, [members, searchTerm]);
 
-export function useUpdateMember() {
-  const queryClient = useQueryClient();
+  const handleCreateMember = async (dto: CreateMemberDto) => {
+    setIsMutating(true);
+    try {
+      const created = await memberService.create(dto);
+      setMembers((prev) => [created, ...prev]);
+      setNotice({ type: "success", text: `Đã thêm thành viên "${created.fullName}" thành công` });
+      return true;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Thêm thành viên thất bại";
+      setNotice({ type: "error", text: msg });
+      return false;
+    } finally {
+      setIsMutating(false);
+    }
+  };
 
-  return useMutation({
-    mutationFn: ({ id, data }: { id: number; data: UpdateMemberDto }) =>
-      api.put<MemberResponseDto>(`/api/members/${id}`, data),
-    onSuccess: (updated) => {
-      queryClient.invalidateQueries({ queryKey: MEMBER_KEYS.all });
-      queryClient.invalidateQueries({ queryKey: MEMBER_KEYS.detail(updated.id) });
-      toast.success(`Cập nhật thành viên "${updated.fullName}" thành công!`);
-    },
-    onError: (error: Error) => {
-      toast.error(error.message || "Cập nhật thành viên thất bại");
-    },
-  });
-}
+  const handleUpdateMember = async (id: number, dto: UpdateMemberDto) => {
+    setIsMutating(true);
+    try {
+      const updated = await memberService.update(id, dto);
+      setMembers((prev) => prev.map((m) => (m.id === id ? updated : m)));
+      setNotice({ type: "success", text: `Đã cập nhật thành viên thành công` });
+      return true;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Cập nhật thành viên thất bại";
+      setNotice({ type: "error", text: msg });
+      return false;
+    } finally {
+      setIsMutating(false);
+    }
+  };
 
-export function useDeleteMember() {
-  const queryClient = useQueryClient();
+  const handleDeleteMember = async (id: number) => {
+    setIsMutating(true);
+    try {
+      await memberService.delete(id);
+      setMembers((prev) => prev.filter((m) => m.id !== id));
+      setNotice({ type: "success", text: "Đã xóa thành viên thành công" });
+      return true;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Xóa thành viên thất bại";
+      setNotice({ type: "error", text: msg });
+      return false;
+    } finally {
+      setIsMutating(false);
+    }
+  };
 
-  return useMutation({
-    mutationFn: (id: number) => api.delete<{ message: string; data: MemberResponseDto }>(`/api/members/${id}`),
-    onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: MEMBER_KEYS.all });
-      toast.success(res?.message || "Đã xóa thành viên thành công!");
-    },
-    onError: (error: Error) => {
-      toast.error(error.message || "Xóa thành viên thất bại");
-    },
-  });
+  return {
+    members: filteredMembers,
+    totalCount: members.length,
+    isLoading,
+    isMutating,
+    searchTerm,
+    setSearchTerm,
+    notice,
+    clearNotice: () => setNotice(null),
+    refreshMembers: fetchMembers,
+    createMember: handleCreateMember,
+    updateMember: handleUpdateMember,
+    deleteMember: handleDeleteMember,
+  };
 }

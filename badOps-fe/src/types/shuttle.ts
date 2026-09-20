@@ -1,29 +1,27 @@
 export type ShuttleStatus = "IN_USE" | "STOPPED";
 
-export interface ShuttleResponseDto {
+export interface Shuttle {
   id: number;
   shuttleName: string;
   remainingQuantity: number;
-  tubeImportQuantity: number;
-  tubeImportPrice: number;
-  pieceProfit: number | null;
   piecesPerTube: number;
-  pieceCostPrice: number;
-  pieceSellPrice: number | null;
+  pieceCostPrice?: number | null;
+  pieceSellPrice?: number | null;
   status: ShuttleStatus;
+  isDeleted?: boolean;
+  createdAt?: string;
+  _count?: {
+    receipts?: number;
+    sessionShuttles?: number;
+  };
 }
 
 export interface CreateShuttleDto {
   shuttleName: string;
-  tubeImportQuantity: number;
-  tubeImportPrice: number;
 }
 
 export interface UpdateShuttleDto {
   shuttleName: string;
-  remainingQuantity: number;
-  tubeImportQuantity: number;
-  tubeImportPrice: number;
-  pieceSellPrice?: number | null;
+  pieceSellPrice: number | null;
   status: ShuttleStatus;
 }

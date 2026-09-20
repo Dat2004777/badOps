@@ -1,6 +1,11 @@
-export interface MemberResponseDto {
+export interface Member {
   id: number;
   fullName: string;
+  isDeleted?: boolean;
+  createdAt?: string;
+  _count?: {
+    sessionMembers?: number;
+  };
 }
 
 export interface CreateMemberDto {

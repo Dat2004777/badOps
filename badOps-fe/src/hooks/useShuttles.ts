@@ -1,71 +1,116 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
-import { api } from "../lib/api";
-import type { CreateShuttleDto, ShuttleResponseDto, UpdateShuttleDto } from "../types/shuttle";
-
-export const SHUTTLE_KEYS = {
-  all: ["shuttles"] as const,
-  detail: (id: number) => ["shuttles", id] as const,
-};
+import { useState, useEffect, useCallback } from "react";
+import { Shuttle, CreateShuttleDto, UpdateShuttleDto } from "@/types/shuttle";
+import { ShuttleReceipt, CreateShuttleReceiptDto } from "@/types/shuttleReceipt";
+import { shuttleService } from "@/services/shuttleService";
+import { shuttleReceiptService } from "@/services/shuttleReceiptService";
 
 export function useShuttles() {
-  return useQuery({
-    queryKey: SHUTTLE_KEYS.all,
-    queryFn: () => api.get<ShuttleResponseDto[]>("/api/shuttles"),
-  });
-}
+  const [shuttles, setShuttles] = useState<Shuttle[]>([]);
+  const [receipts, setReceipts] = useState<ShuttleReceipt[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isMutating, setIsMutating] = useState<boolean>(false);
+  const [notice, setNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-export function useShuttle(id: number | null) {
-  return useQuery({
-    queryKey: SHUTTLE_KEYS.detail(id!),
-    queryFn: () => api.get<ShuttleResponseDto>(`/api/shuttles/${id}`),
-    enabled: !!id,
-  });
-}
+  const fetchAll = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const [shuttleData, receiptData] = await Promise.all([
+        shuttleService.getAll(),
+        shuttleReceiptService.getAll(),
+      ]);
+      setShuttles(Array.isArray(shuttleData) ? shuttleData : []);
+      setReceipts(Array.isArray(receiptData) ? receiptData : []);
+    } catch {
+      setNotice({ type: "error", text: "Không thể tải dữ liệu kho cầu từ máy chủ" });
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
-export function useCreateShuttle() {
-  const queryClient = useQueryClient();
+  useEffect(() => {
+    fetchAll();
+  }, [fetchAll]);
 
-  return useMutation({
-    mutationFn: (data: CreateShuttleDto) => api.post<ShuttleResponseDto>("/api/shuttles", data),
-    onSuccess: (newShuttle) => {
-      queryClient.invalidateQueries({ queryKey: SHUTTLE_KEYS.all });
-      toast.success(`Đã thêm cầu "${newShuttle.shuttleName}" (12 quả/ống, giá vốn: ${newShuttle.pieceCostPrice.toLocaleString('vi-VN')}đ/quả)`);
-    },
-    onError: (error: Error) => {
-      toast.error(error.message || "Thêm cầu thất bại");
-    },
-  });
-}
+  const handleCreateShuttle = async (dto: CreateShuttleDto) => {
+    setIsMutating(true);
+    try {
+      const created = await shuttleService.create(dto);
+      setShuttles((prev) => [...prev, created]);
+      setNotice({ type: "success", text: `Đã thêm loại cầu "${created.shuttleName}" thành công` });
+      return true;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Thêm loại cầu thất bại";
+      setNotice({ type: "error", text: msg });
+      return false;
+    } finally {
+      setIsMutating(false);
+    }
+  };
 
-export function useUpdateShuttle() {
-  const queryClient = useQueryClient();
+  const handleUpdateShuttle = async (id: number, dto: UpdateShuttleDto) => {
+    setIsMutating(true);
+    try {
+      const updated = await shuttleService.update(id, dto);
+      setShuttles((prev) => prev.map((s) => (s.id === id ? updated : s)));
+      setNotice({ type: "success", text: "Cập nhật loại cầu thành công" });
+      return true;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Cập nhật loại cầu thất bại";
+      setNotice({ type: "error", text: msg });
+      return false;
+    } finally {
+      setIsMutating(false);
+    }
+  };
 
-  return useMutation({
-    mutationFn: ({ id, data }: { id: number; data: UpdateShuttleDto }) =>
-      api.put<ShuttleResponseDto>(`/api/shuttles/${id}`, data),
-    onSuccess: (updated) => {
-      queryClient.invalidateQueries({ queryKey: SHUTTLE_KEYS.all });
-      queryClient.invalidateQueries({ queryKey: SHUTTLE_KEYS.detail(updated.id) });
-      toast.success(`Cập nhật cầu "${updated.shuttleName}" thành công!`);
-    },
-    onError: (error: Error) => {
-      toast.error(error.message || "Cập nhật cầu thất bại");
-    },
-  });
-}
+  const handleDeleteShuttle = async (id: number) => {
+    setIsMutating(true);
+    try {
+      await shuttleService.delete(id);
+      setShuttles((prev) => prev.filter((s) => s.id !== id));
+      setNotice({ type: "success", text: "Đã xóa loại cầu thành công" });
+      return true;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Xóa loại cầu thất bại";
+      setNotice({ type: "error", text: msg });
+      return false;
+    } finally {
+      setIsMutating(false);
+    }
+  };
 
-export function useDeleteShuttle() {
-  const queryClient = useQueryClient();
+  const handleCreateReceipt = async (dto: CreateShuttleReceiptDto) => {
+    setIsMutating(true);
+    try {
+      const created = await shuttleReceiptService.create(dto);
+      setReceipts((prev) => [created, ...prev]);
+      // Refetch shuttles to update inventory
+      const updatedShuttles = await shuttleService.getAll();
+      setShuttles(updatedShuttles);
+      setNotice({ type: "success", text: "Tạo phiếu nhập kho thành công! Đã tăng tồn kho" });
+      return true;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Tạo phiếu nhập thất bại";
+      setNotice({ type: "error", text: msg });
+      return false;
+    } finally {
+      setIsMutating(false);
+    }
+  };
 
-  return useMutation({
-    mutationFn: (id: number) => api.delete<{ message: string; data: ShuttleResponseDto }>(`/api/shuttles/${id}`),
-    onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: SHUTTLE_KEYS.all });
-      toast.success(res?.message || "Đã xóa cầu thành công!");
-    },
-    onError: (error: Error) => {
-      toast.error(error.message || "Xóa cầu thất bại");
-    },
-  });
+  return {
+    shuttles,
+    receipts,
+    totalShuttles: shuttles.length,
+    totalStockPieces: shuttles.reduce((acc, s) => acc + (s.remainingQuantity || 0), 0),
+    isLoading,
+    isMutating,
+    notice,
+    clearNotice: () => setNotice(null),
+    refreshShuttles: fetchAll,
+    createShuttle: handleCreateShuttle,
+    updateShuttle: handleUpdateShuttle,
+    deleteShuttle: handleDeleteShuttle,
+    createReceipt: handleCreateReceipt,
+  };
 }

@@ -1,10 +1,15 @@
 export type CourtStatus = "IN_USE" | "STOPPED";
 
-export interface CourtResponseDto {
+export interface Court {
   id: number;
   courtName: string;
   pricePerHour: number;
   status: CourtStatus;
+  isDeleted?: boolean;
+  createdAt?: string;
+  _count?: {
+    playSessions?: number;
+  };
 }
 
 export interface CreateCourtDto {

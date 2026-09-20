@@ -1,316 +1,619 @@
 import React, { useState } from "react";
-import { useSearchParams } from "react-router-dom";
 import {
+  Archive,
   Plus,
   Edit2,
   Trash2,
-  Search,
-  X,
-  Package,
-  ShieldAlert,
-  AlertTriangle,
-  Coins,
   CheckCircle2,
-  XCircle,
+  AlertCircle,
+  X,
+  Receipt,
+  CircleDot,
+  Calendar,
 } from "lucide-react";
-import { useShuttles, useDeleteShuttle } from "../hooks/useShuttles";
-import type { ShuttleResponseDto } from "../types/shuttle";
-import { formatVND } from "../lib/utils";
-import { ShuttleFormModal } from "../components/shuttle/ShuttleFormModal";
-import { ConfirmDeleteModal } from "../components/ui/ConfirmDeleteModal";
+import { useShuttles } from "@/hooks/useShuttles";
+import { Shuttle, ShuttleStatus } from "@/types/shuttle";
+import { formatCurrency } from "@/lib/utils";
 
 export const ShuttlesPage: React.FC = () => {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const { data: shuttles = [], isLoading, isError, error, refetch } = useShuttles();
-  const deleteMutation = useDeleteShuttle();
+  const {
+    shuttles,
+    receipts,
+    totalStockPieces,
+    isLoading,
+    isMutating,
+    notice,
+    clearNotice,
+    createShuttle,
+    updateShuttle,
+    deleteShuttle,
+    createReceipt,
+  } = useShuttles();
 
-  const isActionNew = searchParams.get("action") === "new";
-  const [isModalOpen, setIsModalOpen] = useState(isActionNew);
-  const [shuttleToEdit, setShuttleToEdit] = useState<ShuttleResponseDto | null>(null);
-  const [shuttleToDelete, setShuttleToDelete] = useState<ShuttleResponseDto | null>(null);
-  const [searchTerm, setSearchTerm] = useState("");
+  const [activeSubTab, setActiveSubTab] = useState<"shuttles" | "receipts">("shuttles");
 
-  const handleCloseModal = () => {
-    setIsModalOpen(false);
-    if (searchParams.get("action")) {
-      setSearchParams({}, { replace: true });
+  // Modal Shuttles
+  const [isShuttleModalOpen, setIsShuttleModalOpen] = useState(false);
+  const [editingShuttle, setEditingShuttle] = useState<Shuttle | null>(null);
+  const [shuttleNameInput, setShuttleNameInput] = useState("");
+  const [sellPriceInput, setSellPriceInput] = useState<number>(25000);
+  const [shuttleStatusInput, setShuttleStatusInput] = useState<ShuttleStatus>("IN_USE");
+  const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
+
+  // Modal Receipts
+  const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
+  const [selectedShuttleId, setSelectedShuttleId] = useState<number | "">("");
+  const [tubeQuantityInput, setTubeQuantityInput] = useState<number>(5);
+  const [totalAmountInput, setTotalAmountInput] = useState<number>(1250000);
+  const [importDateInput, setImportDateInput] = useState<string>(() => {
+    return new Date().toISOString().split("T")[0];
+  });
+
+  // Open Shuttle Create/Edit
+  const handleOpenCreateShuttle = () => {
+    setEditingShuttle(null);
+    setShuttleNameInput("");
+    setSellPriceInput(25000);
+    setShuttleStatusInput("IN_USE");
+    setIsShuttleModalOpen(true);
+  };
+
+  const handleOpenEditShuttle = (s: Shuttle) => {
+    setEditingShuttle(s);
+    setShuttleNameInput(s.shuttleName);
+    setSellPriceInput(s.pieceSellPrice || 0);
+    setShuttleStatusInput(s.status);
+    setIsShuttleModalOpen(true);
+  };
+
+  const handleSaveShuttle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!shuttleNameInput.trim()) return;
+
+    if (editingShuttle) {
+      const ok = await updateShuttle(editingShuttle.id, {
+        shuttleName: shuttleNameInput.trim(),
+        pieceSellPrice: Number(sellPriceInput) || 0,
+        status: shuttleStatusInput,
+      });
+      if (ok) setIsShuttleModalOpen(false);
+    } else {
+      const ok = await createShuttle({
+        shuttleName: shuttleNameInput.trim(),
+      });
+      if (ok) setIsShuttleModalOpen(false);
     }
   };
 
-  const filteredShuttles = shuttles.filter((shuttle) =>
-    shuttle.shuttleName.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-
-  const totalStock = shuttles.reduce((sum, s) => sum + (s.remainingQuantity || 0), 0);
-  const lowStockCount = shuttles.filter((s) => (s.remainingQuantity || 0) <= 12).length;
-
-  const handleOpenCreate = () => {
-    setShuttleToEdit(null);
-    setIsModalOpen(true);
-  };
-
-  const handleOpenEdit = (shuttle: ShuttleResponseDto) => {
-    setShuttleToEdit(shuttle);
-    setIsModalOpen(true);
-  };
-
-  const handleConfirmDelete = async () => {
-    if (shuttleToDelete) {
-      await deleteMutation.mutateAsync(shuttleToDelete.id);
-      setShuttleToDelete(null);
+  // Open Receipt Create
+  const handleOpenCreateReceipt = () => {
+    if (shuttles.length > 0 && selectedShuttleId === "") {
+      setSelectedShuttleId(shuttles[0].id);
     }
+    setIsReceiptModalOpen(true);
+  };
+
+  const handleSaveReceipt = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedShuttleId) return;
+
+    const ok = await createReceipt({
+      shuttleId: Number(selectedShuttleId),
+      tubeQuantity: Number(tubeQuantityInput) || 1,
+      totalAmount: Number(totalAmountInput) || 0,
+      importDate: new Date(importDateInput).toISOString(),
+    });
+    if (ok) setIsReceiptModalOpen(false);
   };
 
   return (
-    <div className="space-y-3 pb-6 text-neutral-100">
-      {/* iOS Search Bar */}
-      <div className="relative">
-        <Search className="w-4 h-4 text-neutral-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-        <input
-          type="text"
-          placeholder="Tìm loại cầu..."
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          className="w-full pl-9 pr-9 py-2 bg-neutral-900 border border-neutral-800 rounded-xl text-xs text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-teal-500 transition-all"
-        />
-        {searchTerm && (
+    <div className="space-y-4">
+      {/* Top Banner & Action */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-base font-bold text-slate-900">
+            Quản Lý Kho Cầu
+          </h2>
+          <p className="text-xs text-slate-500">
+            Tổng tồn kho hiện tại: <span className="font-bold text-sky-700">{totalStockPieces} quả</span> ({Math.floor(totalStockPieces / 12)} ống)
+          </p>
+        </div>
+
+        {activeSubTab === "shuttles" ? (
           <button
-            onClick={() => setSearchTerm("")}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-500 hover:text-neutral-300 p-0.5"
+            type="button"
+            onClick={handleOpenCreateShuttle}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-sky-700 active:scale-95 transition-all"
           >
-            <X className="w-3.5 h-3.5" />
+            <Plus className="h-4 w-4" />
+            <span>Thêm loại cầu</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={handleOpenCreateReceipt}
+            disabled={shuttles.length === 0}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-purple-700 active:scale-95 disabled:opacity-50 transition-all"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Tạo phiếu nhập</span>
           </button>
         )}
       </div>
 
-      {/* Stock Summary Mini Banner */}
-      <div className="grid grid-cols-2 gap-2">
-        <div className="p-2.5 bg-neutral-900/80 border border-neutral-800/80 rounded-xl flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded-lg bg-teal-500/15 border border-teal-500/30 flex items-center justify-center text-teal-400">
-            <Package className="w-3.5 h-3.5" />
-          </div>
-          <div>
-            <div className="text-xs font-bold text-white">{totalStock} quả</div>
-            <div className="text-[10px] text-neutral-400">Tổng tồn trong kho</div>
-          </div>
-        </div>
-
-        <div className="p-2.5 bg-neutral-900/80 border border-neutral-800/80 rounded-xl flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
-            <AlertTriangle className="w-3.5 h-3.5" />
-          </div>
-          <div>
-            <div className="text-xs font-bold text-white">{lowStockCount} loại</div>
-            <div className="text-[10px] text-neutral-400">Tồn ít (&le; 1 ống)</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Header with Quick Add Button */}
-      <div className="flex items-center justify-between px-1 pt-1">
-        <span className="text-[11px] font-semibold text-neutral-400 uppercase tracking-wider">
-          Loại cầu ({filteredShuttles.length})
-        </span>
+      {/* Sub Tabs Pill Switcher */}
+      <div className="flex rounded-xl bg-slate-200/80 p-1">
         <button
-          onClick={handleOpenCreate}
-          className="flex items-center gap-1 text-xs font-semibold text-teal-400 hover:text-teal-300 py-0.5 px-2 bg-teal-500/10 hover:bg-teal-500/20 border border-teal-500/20 rounded-full transition-all"
+          type="button"
+          onClick={() => setActiveSubTab("shuttles")}
+          className={`flex-1 rounded-lg py-1.5 text-xs font-bold transition-all ${
+            activeSubTab === "shuttles"
+              ? "bg-white text-slate-900 shadow-xs"
+              : "text-slate-600 hover:text-slate-900"
+          }`}
         >
-          <Plus className="w-3.5 h-3.5" />
-          <span>Thêm cầu</span>
+          Danh Sách Cầu ({shuttles.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveSubTab("receipts")}
+          className={`flex-1 rounded-lg py-1.5 text-xs font-bold transition-all ${
+            activeSubTab === "receipts"
+              ? "bg-white text-slate-900 shadow-xs"
+              : "text-slate-600 hover:text-slate-900"
+          }`}
+        >
+          Lịch Sử Nhập Kho ({receipts.length})
         </button>
       </div>
 
-      {/* Loading Skeleton */}
-      {isLoading && (
-        <div className="space-y-2.5">
-          {[1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className="h-28 bg-neutral-900/60 border border-neutral-800/80 rounded-2xl animate-pulse"
-            />
-          ))}
-        </div>
-      )}
-
-      {/* Error state */}
-      {isError && (
-        <div className="p-4 text-center bg-rose-950/20 border border-rose-900/40 rounded-2xl space-y-2">
-          <ShieldAlert className="w-8 h-8 text-rose-400 mx-auto" />
-          <h3 className="text-xs font-semibold text-rose-300">Không thể tải dữ liệu cầu</h3>
-          <p className="text-[11px] text-rose-400/80">
-            {(error as Error)?.message || "Vui lòng kiểm tra backend server"}
-          </p>
-          <button
-            onClick={() => refetch()}
-            className="px-3 py-1 bg-neutral-800 hover:bg-neutral-700 text-xs rounded-lg text-neutral-200 mt-2"
-          >
-            Thử lại
+      {/* Notice Banner */}
+      {notice && (
+        <div
+          className={`flex items-center justify-between rounded-xl p-3 text-xs font-semibold ${
+            notice.type === "success"
+              ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+              : "bg-rose-50 text-rose-700 border border-rose-200"
+          }`}
+        >
+          <div className="flex items-center gap-1.5">
+            {notice.type === "success" ? (
+              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+            ) : (
+              <AlertCircle className="h-4 w-4 text-rose-600" />
+            )}
+            <span>{notice.text}</span>
+          </div>
+          <button onClick={clearNotice} className="text-slate-400 hover:text-slate-600">
+            &times;
           </button>
         </div>
       )}
 
-      {/* Empty State */}
-      {!isLoading && !isError && filteredShuttles.length === 0 && (
-        <div className="p-8 text-center bg-neutral-900/40 border border-neutral-800/80 rounded-2xl space-y-2">
-          <div className="w-10 h-10 rounded-full bg-neutral-800 flex items-center justify-center mx-auto text-neutral-400 text-lg">
-            📦
-          </div>
-          <p className="text-xs font-semibold text-neutral-200">Không tìm thấy loại cầu nào</p>
-          <p className="text-[11px] text-neutral-500">
-            {searchTerm ? "Thử tìm kiếm với từ khoá khác" : "Chưa có loại cầu nào trong kho"}
-          </p>
-          {!searchTerm && (
-            <button
-              onClick={handleOpenCreate}
-              className="mt-2 px-3 py-1.5 bg-teal-500 text-black text-xs font-semibold rounded-xl hover:bg-teal-400 transition-colors"
-            >
-              Thêm loại cầu đầu tiên
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* iOS Shuttle Cards List */}
-      {!isLoading && !isError && filteredShuttles.length > 0 && (
-        <div className="space-y-2.5">
-          {filteredShuttles.map((shuttle) => {
-            const qty = shuttle.remainingQuantity || 0;
-            const isLow = qty <= 12;
-            const isCritical = qty <= 4;
-            const isOnline = shuttle.status === "IN_USE";
-
-            const profit =
-              shuttle.pieceSellPrice && shuttle.pieceCostPrice
-                ? shuttle.pieceSellPrice - shuttle.pieceCostPrice
-                : null;
-
-            return (
-              <div
-                key={shuttle.id}
-                className="p-3.5 bg-neutral-900/90 border border-neutral-800/80 rounded-2xl space-y-2.5 shadow-sm hover:border-neutral-700 transition-all"
-              >
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-teal-500/15 border border-teal-500/30 text-teal-400 flex items-center justify-center font-bold text-sm">
-                      🏸
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-bold text-neutral-100 leading-tight">
-                        {shuttle.shuttleName}
-                      </h4>
-                      <div className="flex items-center gap-1.5 mt-0.5">
-                        <span
-                          className={`inline-flex items-center gap-0.5 text-[10px] font-semibold px-2 py-0.2 rounded-full border ${
-                            isOnline
-                              ? "bg-teal-500/15 text-teal-400 border-teal-500/30"
-                              : "bg-neutral-800 text-neutral-400 border-neutral-700"
-                          }`}
-                        >
-                          {isOnline ? (
-                            <>
-                              <CheckCircle2 className="w-2.5 h-2.5" /> Sử dụng
-                            </>
-                          ) : (
-                            <>
-                              <XCircle className="w-2.5 h-2.5" /> Dừng
-                            </>
-                          )}
-                        </span>
-                        <span className="text-[10px] text-neutral-400">
-                          {shuttle.piecesPerTube} quả/ống
-                        </span>
+      {/* Content for TAB 1: Shuttles List */}
+      {activeSubTab === "shuttles" && (
+        <>
+          {isLoading ? (
+            <div className="space-y-2">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-20 animate-pulse rounded-xl bg-slate-200/70" />
+              ))}
+            </div>
+          ) : shuttles.length > 0 ? (
+            <div className="space-y-3">
+              {shuttles.map((shuttle) => (
+                <div
+                  key={shuttle.id}
+                  className="rounded-2xl bg-white p-4 border border-slate-200/90 shadow-2xs hover:shadow-xs transition-all flex flex-col gap-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-100 text-sky-700 font-bold shrink-0">
+                        <CircleDot className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-bold text-slate-900">
+                          {shuttle.shuttleName}
+                        </h3>
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mt-0.5">
+                          <span>
+                            Tồn kho:{" "}
+                            <strong className="text-sky-700 font-bold">
+                              {shuttle.remainingQuantity} quả
+                            </strong>
+                          </span>
+                          <span>&bull;</span>
+                          <span>
+                            Giá bán:{" "}
+                            <strong className="text-slate-900 font-semibold">
+                              {shuttle.pieceSellPrice
+                                ? formatCurrency(shuttle.pieceSellPrice)
+                                : "Chưa đặt giá"}
+                            </strong>
+                          </span>
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  {/* Actions */}
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => handleOpenEdit(shuttle)}
-                      className="p-1.5 bg-neutral-800/80 hover:bg-neutral-700 text-neutral-300 hover:text-white rounded-lg transition-colors"
-                      title="Sửa loại cầu"
-                    >
-                      <Edit2 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => setShuttleToDelete(shuttle)}
-                      className="p-1.5 bg-neutral-800/80 hover:bg-rose-950/60 text-neutral-400 hover:text-rose-400 rounded-lg transition-colors"
-                      title="Xoá loại cầu"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Stock bar & pricing grid */}
-                <div className="pt-2 border-t border-neutral-800/60 space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-neutral-400 text-[11px]">Tồn kho:</span>
                     <span
-                      className={`font-bold px-2 py-0.5 rounded-full text-xs ${
-                        isCritical
-                          ? "bg-rose-500/20 text-rose-300 border border-rose-500/30 animate-pulse"
-                          : isLow
-                          ? "bg-amber-500/20 text-amber-300 border border-amber-500/30"
-                          : "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold border ${
+                        shuttle.status === "IN_USE"
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          : "bg-slate-100 text-slate-600 border-slate-300"
                       }`}
                     >
-                      {qty} quả ({Math.floor(qty / shuttle.piecesPerTube)} ống +{" "}
-                      {qty % shuttle.piecesPerTube} quả)
+                      {shuttle.status === "IN_USE" ? "Đang bán" : "Ngưng bán"}
                     </span>
                   </div>
 
-                  {/* Price Info Grid */}
-                  <div className="grid grid-cols-2 gap-2 pt-1">
-                    <div className="p-2 bg-neutral-950/80 rounded-xl border border-neutral-800/60">
-                      <span className="text-[10px] text-neutral-400 block">Giá vốn 1 quả</span>
-                      <span className="text-xs font-semibold text-neutral-200">
-                        {shuttle.pieceCostPrice ? formatVND(shuttle.pieceCostPrice) : "Chưa có"}
+                  <div className="flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs text-slate-500">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] bg-slate-100 px-2 py-0.5 rounded-md font-medium text-slate-600">
+                        1 ống = {shuttle.piecesPerTube} quả
                       </span>
+                      {shuttle.pieceCostPrice ? (
+                        <span className="text-[11px] text-slate-400">
+                          Giá vốn gần nhất: {formatCurrency(shuttle.pieceCostPrice)}
+                        </span>
+                      ) : null}
                     </div>
 
-                    <div className="p-2 bg-neutral-950/80 rounded-xl border border-neutral-800/60">
-                      <span className="text-[10px] text-neutral-400 block">Giá bán 1 quả</span>
-                      <span className="text-xs font-bold text-teal-400">
-                        {shuttle.pieceSellPrice ? formatVND(shuttle.pieceSellPrice) : "Chưa có"}
+                    <div className="flex items-center gap-1">
+                      {deleteConfirmId === shuttle.id ? (
+                        <div className="flex items-center gap-1">
+                          <span className="text-[11px] text-rose-600 font-medium">
+                            Xóa?
+                          </span>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await deleteShuttle(shuttle.id);
+                              setDeleteConfirmId(null);
+                            }}
+                            disabled={isMutating}
+                            className="rounded-lg bg-rose-600 px-2 py-1 text-[10px] font-bold text-white hover:bg-rose-700"
+                          >
+                            Đồng ý
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteConfirmId(null)}
+                            className="rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-medium text-slate-600 hover:bg-slate-200"
+                          >
+                            Bỏ
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditShuttle(shuttle)}
+                            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
+                            title="Sửa giá & thông tin"
+                          >
+                            <Edit2 className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteConfirmId(shuttle.id)}
+                            className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition-colors"
+                            title="Xóa loại cầu"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-50 text-sky-600 mb-3">
+                <Archive className="h-6 w-6" />
+              </div>
+              <h4 className="text-sm font-bold text-slate-800">
+                Kho cầu chưa có sản phẩm nào
+              </h4>
+              <p className="mt-1 text-xs text-slate-500 max-w-xs">
+                Hãy thêm tên loại cầu (vd: Victor Champion, Yonex AS-30) để bắt đầu nhập kho!
+              </p>
+              <button
+                type="button"
+                onClick={handleOpenCreateShuttle}
+                className="mt-4 rounded-xl bg-sky-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-sky-700"
+              >
+                + Thêm loại cầu ngay
+              </button>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Content for TAB 2: Receipts List */}
+      {activeSubTab === "receipts" && (
+        <>
+          {receipts.length > 0 ? (
+            <div className="space-y-2.5">
+              {receipts.map((rc) => (
+                <div
+                  key={rc.id}
+                  className="rounded-2xl bg-white p-3.5 border border-slate-200/90 shadow-2xs flex flex-col gap-2"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-purple-100 text-purple-700 shrink-0">
+                        <Receipt className="h-4 w-4" />
+                      </div>
+                      <div>
+                        <h4 className="text-xs font-bold text-slate-900">
+                          {rc.shuttle?.shuttleName || "Cầu nhập kho"}
+                        </h4>
+                        <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-0.5">
+                          <Calendar className="h-3 w-3 text-slate-400" />
+                          <span>
+                            {rc.importDate
+                              ? new Date(rc.importDate).toLocaleDateString("vi-VN")
+                              : ""}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="text-right">
+                      <span className="text-xs font-bold text-slate-900 block">
+                        {formatCurrency(rc.totalAmount)}
+                      </span>
+                      <span className="text-[10px] text-slate-400 font-medium">
+                        Tổng tiền nhập
                       </span>
                     </div>
                   </div>
 
-                  {profit !== null && (
-                    <div className="flex items-center justify-between text-[11px] px-1 text-neutral-400">
-                      <span className="flex items-center gap-1">
-                        <Coins className="w-3 h-3 text-neutral-500" />
-                        Chênh lệch lãi:
-                      </span>
-                      <span className={profit >= 0 ? "text-emerald-400 font-medium" : "text-rose-400 font-medium"}>
-                        {profit >= 0 ? `+${formatVND(profit)}` : formatVND(profit)} / quả
-                      </span>
-                    </div>
-                  )}
+                  <div className="flex items-center justify-between rounded-xl bg-slate-50 p-2 text-[11px] font-medium text-slate-600 border border-slate-100">
+                    <span>Số lượng: <strong>{rc.tubeQuantity} ống</strong> ({rc.tubeQuantity * 12} quả)</span>
+                    <span>Giá vốn: <strong className="text-purple-700">{formatCurrency(rc.pieceCost)}/quả</strong></span>
+                  </div>
                 </div>
+              ))}
+            </div>
+          ) : (
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-purple-50 text-purple-600 mb-3">
+                <Receipt className="h-6 w-6" />
               </div>
-            );
-          })}
+              <h4 className="text-sm font-bold text-slate-800">
+                Chưa có phiếu nhập kho nào
+              </h4>
+              <p className="mt-1 text-xs text-slate-500 max-w-xs">
+                Hãy tạo phiếu nhập kho để cập nhật số lượng quả vào kho và chốt giá vốn tự động!
+              </p>
+              {shuttles.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleOpenCreateReceipt}
+                  className="mt-4 rounded-xl bg-purple-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-purple-700"
+                >
+                  + Tạo phiếu nhập kho
+                </button>
+              )}
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Modal Thêm / Sửa Loại Cầu */}
+      {isShuttleModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4"
+        >
+          <div className="absolute inset-0" onClick={() => setIsShuttleModalOpen(false)} />
+          <div className="relative w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-bold text-slate-900">
+                {editingShuttle ? "Sửa Thông Tin Cầu" : "Thêm Loại Cầu Mới"}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsShuttleModalOpen(false)}
+                className="rounded-full p-1 text-slate-400 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveShuttle} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Tên loại cầu <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  placeholder="vd: Victor Champion No.1, Yonex AS-30..."
+                  value={shuttleNameInput}
+                  onChange={(e) => setShuttleNameInput(e.target.value)}
+                  autoFocus
+                  required
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-900 focus:bg-white focus:border-sky-500 focus:outline-none"
+                />
+              </div>
+
+              {editingShuttle && (
+                <>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Giá bán lẻ 1 quả (VND)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step={1000}
+                      value={sellPriceInput}
+                      onChange={(e) => setSellPriceInput(Number(e.target.value) || 0)}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-900 focus:bg-white focus:border-sky-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Trạng thái kinh doanh
+                    </label>
+                    <select
+                      value={shuttleStatusInput}
+                      onChange={(e) => setShuttleStatusInput(e.target.value as ShuttleStatus)}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-900 focus:bg-white focus:outline-none"
+                    >
+                      <option value="IN_USE">Đang mở bán (IN_USE)</option>
+                      <option value="STOPPED">Tạm dừng bán (STOPPED)</option>
+                    </select>
+                  </div>
+                </>
+              )}
+
+              <div className="flex items-center gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsShuttleModalOpen(false)}
+                  className="flex-1 rounded-xl border border-slate-200 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                >
+                  Hủy bỏ
+                </button>
+                <button
+                  type="submit"
+                  disabled={isMutating || !shuttleNameInput.trim()}
+                  className="flex-1 rounded-xl bg-sky-600 py-2 text-xs font-bold text-white hover:bg-sky-700 disabled:opacity-50"
+                >
+                  {isMutating ? "Đang lưu..." : "Xác nhận"}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 
-      {/* Modals */}
-      <ShuttleFormModal
-        isOpen={isModalOpen}
-        onClose={handleCloseModal}
-        shuttleToEdit={shuttleToEdit}
-      />
+      {/* Modal Tạo Phiếu Nhập Kho */}
+      {isReceiptModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4"
+        >
+          <div className="absolute inset-0" onClick={() => setIsReceiptModalOpen(false)} />
+          <div className="relative w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-bold text-slate-900">
+                Tạo Phiếu Nhập Kho Cầu
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsReceiptModalOpen(false)}
+                className="rounded-full p-1 text-slate-400 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
 
-      <ConfirmDeleteModal
-        isOpen={!!shuttleToDelete}
-        onClose={() => setShuttleToDelete(null)}
-        onConfirm={handleConfirmDelete}
-        title="Xoá loại cầu lông"
-        itemName={shuttleToDelete?.shuttleName || ""}
-        description="Thao tác này sẽ xoá loại cầu khỏi hệ thống. Bạn có chắc chắn muốn tiếp tục?"
-        isLoading={deleteMutation.isPending}
-      />
+            <form onSubmit={handleSaveReceipt} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Chọn loại cầu nhập <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  value={selectedShuttleId}
+                  onChange={(e) => setSelectedShuttleId(Number(e.target.value))}
+                  required
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-900 focus:bg-white focus:outline-none"
+                >
+                  {shuttles.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.shuttleName} (hiện còn {s.remainingQuantity} quả)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Số ống nhập <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={tubeQuantityInput}
+                    onChange={(e) => setTubeQuantityInput(Number(e.target.value) || 1)}
+                    required
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-900 focus:bg-white focus:outline-none"
+                  />
+                  <span className="text-[10px] text-slate-400 mt-0.5 block">
+                    = {tubeQuantityInput * 12} quả
+                  </span>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Tổng tiền nhập (VND) <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={10000}
+                    value={totalAmountInput}
+                    onChange={(e) => setTotalAmountInput(Number(e.target.value) || 0)}
+                    required
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-900 focus:bg-white focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Ngày nhập kho
+                </label>
+                <input
+                  type="date"
+                  value={importDateInput}
+                  onChange={(e) => setImportDateInput(e.target.value)}
+                  required
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              {tubeQuantityInput > 0 && totalAmountInput > 0 && (
+                <div className="rounded-xl bg-purple-50 p-2.5 text-xs text-purple-900 border border-purple-200">
+                  <span className="font-semibold">Giá vốn tự động tính: </span>
+                  <span className="font-bold text-purple-700">
+                    {formatCurrency(Math.round(totalAmountInput / (tubeQuantityInput * 12)))}
+                  </span>
+                  <span> / quả</span>
+                </div>
+              )}
+
+              <div className="flex items-center gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsReceiptModalOpen(false)}
+                  className="flex-1 rounded-xl border border-slate-200 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                >
+                  Hủy bỏ
+                </button>
+                <button
+                  type="submit"
+                  disabled={isMutating || !selectedShuttleId}
+                  className="flex-1 rounded-xl bg-purple-600 py-2 text-xs font-bold text-white hover:bg-purple-700 disabled:opacity-50"
+                >
+                  {isMutating ? "Đang lưu..." : "Xác nhận nhập"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
+
+export default ShuttlesPage;
