@@ -4,6 +4,8 @@ import courtRoutes from "./court.routes";
 import shuttleRoutes from "./shuttle.routes";
 import shuttleReceiptRoutes from "./shuttleReceipt.routes";
 import playSessionRoutes from "./playSession.routes";
+import analyticsRoutes from "./analytics.routes";
+import alertRoutes from "./alert.routes";
 
 const rootRouter = Router();
 
@@ -12,5 +14,7 @@ rootRouter.use("/courts", courtRoutes);
 rootRouter.use("/shuttles", shuttleRoutes);
 rootRouter.use("/shuttle-receipts", shuttleReceiptRoutes);
 rootRouter.use("/play-sessions", playSessionRoutes);
+rootRouter.use("/analytics", analyticsRoutes);
+rootRouter.use("/alert", alertRoutes);
 
 export default rootRouter;
