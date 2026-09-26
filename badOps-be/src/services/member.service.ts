@@ -1,62 +1,71 @@
 import prisma from "../config/prisma";
-import { CreateMemberDto, UpdateMemberDto } from "../schema/member.schema";
-
-const memberSelect = {
-  id: true,
-  fullName: true,
-} as const;
+import { normalizeName } from "../utils/normalizeName.util";
 
 export const memberService = {
-  getAll: async () => {
-    return await prisma.member.findMany({
-      select: memberSelect,
+  createMember: async (rawFullName: string) => {
+    const cleanName = normalizeName(rawFullName);
+
+    if (!cleanName) {
+      throw new Error("Tên thành viên không được để trống");
+    }
+
+    // Lấy danh sách thành viên hiện có chưa xóa
+    const existingMembers = await prisma.member.findMany({
       where: { isDeleted: false },
-      orderBy: { createdAt: "desc" },
-    });
-  },
-
-  getById: async (id: number) => {
-    const member = await prisma.member.findUnique({
-      select: { ...memberSelect, isDeleted: true },
-      where: { id },
+      select: { id: true, fullName: true },
     });
 
-    if (!member) {
-      throw new Error("Người dùng không tồn tại");
+    // So sánh case-insensitive an toàn tuyệt đối với SQLite & Tiếng Việt
+    const isDuplicate = existingMembers.some(
+      (m) => m.fullName.trim().toLowerCase() === cleanName.toLowerCase()
+    );
+
+    if (isDuplicate) {
+      throw new Error(`Thành viên với tên "${cleanName}" đã tồn tại trong hệ thống`);
     }
 
-    if (member.isDeleted) {
-      throw new Error("Người dùng đã bị xóa");
-    }
-
-    const { isDeleted, ...result } = member;
-    return result;
-  },
-
-  create: async (data: CreateMemberDto) => {
     return await prisma.member.create({
-      select: memberSelect,
-      data,
+      data: {
+        fullName: cleanName,
+      },
+      select: {
+        id: true,
+        fullName: true,
+      },
     });
   },
 
-  update: async (id: number, data: UpdateMemberDto) => {
-    await memberService.getById(id);
+  updateMember: async (id: number, rawFullName: string) => {
+    const cleanName = normalizeName(rawFullName);
 
-    return await prisma.member.update({
-      select: memberSelect,
-      where: { id },
-      data,
+    if (!cleanName) {
+      throw new Error("Tên thành viên không được để trống");
+    }
+
+    // Kiểm tra xem tên mới có trùng với thành viên khác không
+    const existingMembers = await prisma.member.findMany({
+      where: {
+        isDeleted: false,
+        id: { not: id },
+      },
+      select: { id: true, fullName: true },
     });
-  },
 
-  delete: async (id: number) => {
-    await memberService.getById(id);
+    const isDuplicate = existingMembers.some(
+      (m) => m.fullName.trim().toLowerCase() === cleanName.toLowerCase()
+    );
+
+    if (isDuplicate) {
+      throw new Error(`Tên "${cleanName}" đã được sử dụng bởi thành viên khác`);
+    }
 
     return await prisma.member.update({
-      select: memberSelect,
       where: { id },
-      data: { isDeleted: true },
+      data: { fullName: cleanName },
+      select: {
+        id: true,
+        fullName: true,
+      },
     });
   },
 };
