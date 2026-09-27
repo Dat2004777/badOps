@@ -27,7 +27,7 @@ model Court {
   isDeleted    Boolean  @default(false) @map("is_deleted")
   createdAt    DateTime @default(now()) @map("created_at")
 
-  playSessions PlaySession[]
+  sessionCourts PlaySessionCourt[]
 
   @@map("courts")
 }
@@ -65,23 +65,36 @@ model ShuttleReceipt {
 }
 
 model PlaySession {
-  id                  Int       @id @default(autoincrement())
-  courtId             Int       @map("court_id")
-  startTime           DateTime  @map("start_time")
-  endTime             DateTime  @map("end_time")
-  totalCourtFee       Int       @default(0) @map("total_court_fee")
-  totalShuttlecockFee Int       @default(0) @map("total_shuttlecock_fee")
-  totalServiceFee     Int       @default(0) @map("total_service_fee")
-  grandTotal          Int       @default(0) @map("grand_total")
-  note                String?   @map("note")
-  status              String    @default("UPCOMING") @map("status") // UPCOMING | READY | IN_PROGRESS | WAITING_PAYMENT | COMPLETED | CANCELLED
-  createdAt           DateTime  @default(now()) @map("created_at")
+  id                  Int                 @id @default(autoincrement())
+  startTime           DateTime            @map("start_time")
+  endTime             DateTime            @map("end_time")
+  totalCourtFee       Int                 @default(0) @map("total_court_fee")
+  totalShuttlecockFee Int                 @default(0) @map("total_shuttlecock_fee")
+  totalServiceFee     Int                 @default(0) @map("total_service_fee")
+  grandTotal          Int                 @default(0) @map("grand_total")
+  note                String?             @map("note")
+  status              String              @default("UPCOMING") @map("status") // UPCOMING | READY | IN_PROGRESS | WAITING_PAYMENT | COMPLETED | CANCELLED
+  createdAt           DateTime            @default(now()) @map("created_at")
 
-  court               Court     @relation(fields: [courtId], references: [id])
+  courts              PlaySessionCourt[]  // Quan hệ 1 - N với bảng trung gian session_courts
   shuttlesUsed        SessionShuttle[]
   members             PlaySessionMember[] // Quan hệ 1 - N với bảng trung gian
 
   @@map("play_sessions")
+}
+
+model PlaySessionCourt {
+  id            Int         @id @default(autoincrement())
+  playSessionId Int         @map("play_session_id")
+  courtId       Int         @map("court_id")
+  pricePerHour  Int         @map("price_per_hour") // Giá sân chốt theo giờ tại thời điểm đánh
+  totalCourtFee Int         @default(0) @map("total_court_fee") // Tiền của riêng sân này
+
+  playSession   PlaySession @relation(fields: [playSessionId], references: [id], onDelete: Cascade)
+  court         Court       @relation(fields: [courtId], references: [id])
+
+  @@unique([playSessionId, courtId])
+  @@map("session_courts")
 }
 
 model PlaySessionMember {

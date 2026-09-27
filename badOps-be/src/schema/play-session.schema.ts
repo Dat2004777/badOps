@@ -20,15 +20,43 @@ export const SessionShuttleInputSchema = z.object({
   quantity: z.number().int().positive("Số lượng cầu phải > 0"),
 });
 
+export const PlaySessionCourtInputSchema = z.object({
+  courtId: z.number().int().positive("courtId phải lớn hơn 0"),
+  pricePerHour: z.number().int().nonnegative("Đơn giá sân phải >= 0").optional(),
+});
+
+export const PlaySessionCourtItemSchema = z.union([
+  PlaySessionCourtInputSchema,
+  z.number().int().positive().transform((courtId) => ({ courtId, pricePerHour: undefined })),
+]);
+
 export const CreatePlaySessionSchema = z
   .object({
-    courtId: z.number().int().positive("courtId phải > 0"),
+    courts: z.array(PlaySessionCourtItemSchema).min(1, "Phải chọn ít nhất 1 sân").optional(),
+    courtId: z.number().int().positive("courtId phải > 0").optional(), // Hỗ trợ backward compatibility
     startTime: z.string("Thời gian bắt đầu là bắt buộc").datetime("Thời gian bắt đầu không đúng định dạng"),
     endTime: z.string("Thời gian kết thúc là bắt buộc").datetime("Thời gian kết thúc không đúng định dạng"),
     totalServiceFee: z.number().int().nonnegative("Tiền dịch vụ phải >= 0"),
     note: z.string().trim().nullable().optional(),
     members: z.array(PlaySessionMemberInputSchema).default([]),
     shuttlesUsed: z.array(SessionShuttleInputSchema).default([]),
+  })
+  .refine(
+    (data) => (data.courts && data.courts.length > 0) || data.courtId !== undefined,
+    {
+      message: "Phải chọn ít nhất 1 sân cho buổi chơi",
+      path: ["courts"],
+    }
+  )
+  .transform((data) => {
+    let finalCourts = data.courts || [];
+    if (finalCourts.length === 0 && data.courtId) {
+      finalCourts = [{ courtId: data.courtId, pricePerHour: undefined }];
+    }
+    return {
+      ...data,
+      courts: finalCourts,
+    };
   })
   .refine((data) => new Date(data.endTime) > new Date(data.startTime), {
     message: "Thời gian kết thúc phải diễn ra sau thời gian bắt đầu",
@@ -37,7 +65,8 @@ export const CreatePlaySessionSchema = z
 
 export const UpdatePlaySessionSchema = z
   .object({
-    courtId: z.number().int().positive("courtId phải > 0"),
+    courts: z.array(PlaySessionCourtItemSchema).min(1, "Phải chọn ít nhất 1 sân").optional(),
+    courtId: z.number().int().positive().optional(),
     startTime: z.string("Thời gian bắt đầu là bắt buộc").datetime("Thời gian bắt đầu không đúng định dạng"),
     endTime: z.string("Thời gian kết thúc là bắt buộc").datetime("Thời gian kết thúc không đúng định dạng"),
     totalServiceFee: z.number().int().nonnegative("Tiền dịch vụ phải >= 0"),
@@ -45,6 +74,23 @@ export const UpdatePlaySessionSchema = z
     note: z.string().trim().nullable().optional(),
     members: z.array(PlaySessionMemberInputSchema),
     shuttlesUsed: z.array(SessionShuttleInputSchema),
+  })
+  .refine(
+    (data) => (data.courts && data.courts.length > 0) || data.courtId !== undefined,
+    {
+      message: "Phải chọn ít nhất 1 sân cho buổi chơi",
+      path: ["courts"],
+    }
+  )
+  .transform((data) => {
+    let finalCourts = data.courts || [];
+    if (finalCourts.length === 0 && data.courtId) {
+      finalCourts = [{ courtId: data.courtId, pricePerHour: undefined }];
+    }
+    return {
+      ...data,
+      courts: finalCourts,
+    };
   })
   .refine(
     (data) => {
@@ -60,6 +106,7 @@ export const UpdatePlaySessionSchema = z
   );
 
 export type PlaySessionStatus = z.infer<typeof PlaySessionStatusEnum>;
+export type PlaySessionCourtInputDto = z.infer<typeof PlaySessionCourtInputSchema>;
 export type CreatePlaySessionDto = z.infer<typeof CreatePlaySessionSchema>;
 export type UpdatePlaySessionDto = z.infer<typeof UpdatePlaySessionSchema>;
 export type PlaySessionMemberInputDto = z.infer<typeof PlaySessionMemberInputSchema>;

@@ -46,6 +46,14 @@ export interface ShuttleReceipt {
   createdAt?: string;
 }
 
+export interface SessionCourtItem {
+  id?: number;
+  courtId: number;
+  courtName: string;
+  pricePerHour: number;
+  totalCourtFee: number;
+}
+
 export interface SessionShuttleItem {
   id: number;
   shuttleId: number;
@@ -66,8 +74,6 @@ export interface SessionMemberItem {
 
 export interface PlaySession {
   id: number;
-  courtId: number;
-  courtRate: number;
   startTime: string; // ISO string e.g. "2026-09-27T18:00:00"
   endTime: string;
   totalCourtFee: number;
@@ -76,6 +82,7 @@ export interface PlaySession {
   grandTotal: number;
   note?: string;
   status: SessionStatus;
+  courts: SessionCourtItem[];
   shuttlesUsed: SessionShuttleItem[];
   members: SessionMemberItem[];
   createdAt?: string;

@@ -4,6 +4,7 @@ import { PlaySession } from '@/types';
 import { useBadOps } from '@/context/BadOpsContext';
 import {
   formatDateDisplay,
+  formatDateOnly,
   formatTimeRange,
   formatVND,
   getStatusMeta,
@@ -14,10 +15,12 @@ interface PlaySessionCardProps {
 }
 
 export const PlaySessionCard: React.FC<PlaySessionCardProps> = ({ session }) => {
-  const { openSessionDetail, getCourtName } = useBadOps();
+  const { openSessionDetail, getSessionCourtsDisplay } = useBadOps();
 
-  const courtName = getCourtName(session.courtId);
+  const courtsDisplay = getSessionCourtsDisplay(session);
+  const courtsCount = session.courts?.length || 0;
   const dateStr = formatDateDisplay(session.startTime);
+  const exactDateStr = formatDateOnly(session.startTime);
   const timeRange = formatTimeRange(session.startTime, session.endTime);
   const statusMeta = getStatusMeta(session.status);
 
@@ -37,14 +40,21 @@ export const PlaySessionCard: React.FC<PlaySessionCardProps> = ({ session }) => 
       className="cursor-pointer bg-white rounded-2xl p-4 border border-slate-200 shadow-sm hover:border-brand-400 hover:shadow-md transition space-y-3 active:scale-[0.99]"
     >
       <div className="flex justify-between items-start gap-2">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className={`${dateBadgeClass} font-bold text-[11px] px-2 py-0.5 rounded-md border`}>
-              {dateStr}
+            {isToday && (
+              <span className={`${dateBadgeClass} font-bold text-[11px] px-2 py-0.5 rounded-md border`}>
+                Hôm nay
+              </span>
+            )}
+            <span className="font-extrabold text-slate-900 text-sm truncate max-w-[200px]" title={courtsDisplay}>
+              {exactDateStr}
             </span>
-            <span className="font-extrabold text-slate-900 text-sm truncate">
-              {courtName}
-            </span>
+            {courtsCount > 1 && (
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-brand-50 text-brand-700 border border-brand-200">
+                {courtsCount} sân
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-3 text-xs text-slate-500 mt-1.5 flex-wrap">
             <span className="flex items-center gap-1">

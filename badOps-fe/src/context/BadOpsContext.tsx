@@ -7,6 +7,7 @@ import {
   ShuttleReceipt,
   MainTabType,
   ShuttleSubTabType,
+  SessionCourtItem,
 } from '@/types';
 import {
   INITIAL_COURTS,
@@ -64,7 +65,7 @@ interface BadOpsContextType {
 
   // Sessions Actions
   createSession: (data: {
-    courtName: string;
+    courtNames: string[];
     date: string;
     startTime: string;
     endTime: string;
@@ -72,7 +73,9 @@ interface BadOpsContextType {
     memberNames: string[];
   }) => void;
   updateSessionNote: (sessionId: number, note: string) => void;
-  updateSessionCourtRate: (sessionId: number, rate: number) => void;
+  updateSessionCourtRate: (sessionId: number, courtIndex: number, rate: number) => void;
+  addCourtToSession: (sessionId: number, courtName: string) => void;
+  removeCourtFromSession: (sessionId: number, courtIndex: number) => void;
   updateSessionServiceFee: (sessionId: number, fee: number) => void;
   addShuttleToSession: (sessionId: number, shuttleName: string, quantity: number) => void;
   updateShuttleUnitPrice: (sessionId: number, shuttleIndex: number, unitPrice: number) => void;
@@ -111,6 +114,7 @@ interface BadOpsContextType {
 
   // Helper
   getCourtName: (courtId: number) => string;
+  getSessionCourtsDisplay: (session: PlaySession) => string;
 }
 
 const BadOpsContext = createContext<BadOpsContextType | undefined>(undefined);
@@ -130,8 +134,16 @@ function calculateDurationHours(startIso: string, endIso: string): number {
 }
 
 function recalculateSession(session: PlaySession): PlaySession {
+  const dur = calculateDurationHours(session.startTime, session.endTime);
+
+  const updatedCourts: SessionCourtItem[] = (session.courts || []).map((c) => ({
+    ...c,
+    totalCourtFee: Math.round(dur * c.pricePerHour),
+  }));
+
+  const totalCourtFee = updatedCourts.reduce((sum, c) => sum + c.totalCourtFee, 0);
   const shuttleFee = session.shuttlesUsed.reduce((sum, item) => sum + item.totalPrice, 0);
-  const grandTotal = session.totalCourtFee + shuttleFee + session.totalServiceFee;
+  const grandTotal = totalCourtFee + shuttleFee + session.totalServiceFee;
   const count = session.members.length;
   const splitAmount = count > 0 ? Math.round(grandTotal / count) : 0;
 
@@ -142,6 +154,8 @@ function recalculateSession(session: PlaySession): PlaySession {
 
   return {
     ...session,
+    courts: updatedCourts,
+    totalCourtFee,
     totalShuttlecockFee: shuttleFee,
     grandTotal,
     members: updatedMembers,
@@ -153,7 +167,33 @@ const STORAGE_PREFIX = 'badops_';
 function loadFromStorage<T>(key: string, fallback: T): T {
   try {
     const item = localStorage.getItem(STORAGE_PREFIX + key);
-    return item ? JSON.parse(item) : fallback;
+    if (!item) return fallback;
+    const parsed = JSON.parse(item);
+
+    // Migration for sessions if stored with old single-court schema
+    if (key === 'sessions' && Array.isArray(parsed)) {
+      return parsed.map((s: any) => {
+        if (!s.courts || s.courts.length === 0) {
+          const cId = s.courtId || 1;
+          const rate = s.courtRate || 120000;
+          return {
+            ...s,
+            courts: [
+              {
+                id: Date.now(),
+                courtId: cId,
+                courtName: s.courtName || `Sân #${cId}`,
+                pricePerHour: rate,
+                totalCourtFee: s.totalCourtFee || 220000,
+              },
+            ],
+          };
+        }
+        return s;
+      }) as unknown as T;
+    }
+
+    return parsed;
   } catch {
     return fallback;
   }
@@ -251,41 +291,55 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return court ? court.courtName : `Sân #${courtId}`;
   };
 
+  const getSessionCourtsDisplay = (session: PlaySession): string => {
+    if (!session.courts || session.courts.length === 0) return 'Chưa có sân';
+    return session.courts.map((c) => c.courtName).join(', ');
+  };
+
   // --- SESSIONS ---
   const createSession = ({
-    courtName,
+    courtNames,
     date,
     startTime,
     endTime,
     note,
     memberNames,
   }: {
-    courtName: string;
+    courtNames: string[];
     date: string;
     startTime: string;
     endTime: string;
     note?: string;
     memberNames: string[];
   }) => {
-    let court = courts.find((c) => c.courtName.toLowerCase() === courtName.toLowerCase().trim());
-    if (!court) {
-      const newCourt: Court = {
-        id: Date.now(),
-        courtName: courtName.trim(),
-        pricePerHour: 120000,
-        status: 'IN_USE',
-      };
-      setCourts((prev) => [...prev, newCourt]);
-      court = newCourt;
-    }
-
     const [sH, sM] = startTime.split(':').map(Number);
     const [eH, eM] = endTime.split(':').map(Number);
     let durationHours = eH + eM / 60 - (sH + sM / 60);
     if (durationHours <= 0) durationHours = 2;
 
-    const courtRate = court.pricePerHour;
-    const courtFee = Math.round(courtRate * durationHours);
+    const sessionCourts: SessionCourtItem[] = courtNames.map((name) => {
+      let matched = courts.find((c) => c.courtName.toLowerCase() === name.toLowerCase().trim());
+      if (!matched) {
+        matched = {
+          id: Date.now() + Math.random(),
+          courtName: name.trim(),
+          pricePerHour: 120000,
+          status: 'IN_USE',
+        };
+        setCourts((prev) => [...prev, matched!]);
+      }
+
+      const totalFee = Math.round(durationHours * matched.pricePerHour);
+      return {
+        id: Date.now() + Math.random(),
+        courtId: matched.id,
+        courtName: matched.courtName,
+        pricePerHour: matched.pricePerHour,
+        totalCourtFee: totalFee,
+      };
+    });
+
+    const totalCourtFee = sessionCourts.reduce((sum, c) => sum + c.totalCourtFee, 0);
 
     const sessionMembers = memberNames.map((name) => {
       const match = members.find((m) => m.fullName.toLowerCase() === name.toLowerCase().trim());
@@ -299,28 +353,27 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       };
     });
 
-    const splitAmount = sessionMembers.length > 0 ? Math.round(courtFee / sessionMembers.length) : 0;
+    const splitAmount = sessionMembers.length > 0 ? Math.round(totalCourtFee / sessionMembers.length) : 0;
     sessionMembers.forEach((m) => (m.amount = splitAmount));
 
     const newSession: PlaySession = {
       id: Date.now(),
-      courtId: court.id,
-      courtRate,
       startTime: `${date}T${startTime}:00`,
       endTime: `${date}T${endTime}:00`,
-      totalCourtFee: courtFee,
+      totalCourtFee,
       totalShuttlecockFee: 0,
       totalServiceFee: 0,
-      grandTotal: courtFee,
+      grandTotal: totalCourtFee,
       note: note || '',
       status: 'UPCOMING',
+      courts: sessionCourts,
       shuttlesUsed: [],
       members: sessionMembers,
     };
 
     setSessions((prev) => [newSession, ...prev]);
     setIsNewSessionModalOpen(false);
-    showToast('Đã tạo phiên đánh mới thành công!');
+    showToast(`Đã tạo phiên đánh mới với ${sessionCourts.length} sân!`);
   };
 
   const updateSessionNote = (sessionId: number, note: string) => {
@@ -329,21 +382,87 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     );
   };
 
-  const updateSessionCourtRate = (sessionId: number, rate: number) => {
+  const updateSessionCourtRate = (sessionId: number, courtIndex: number, rate: number) => {
     setSessions((prev) =>
       prev.map((s) => {
         if (s.id !== sessionId) return s;
         const dur = calculateDurationHours(s.startTime, s.endTime);
-        const totalCourtFee = Math.round(rate * dur);
-        const updated = {
-          ...s,
-          courtRate: rate,
-          totalCourtFee,
+        const updatedCourts = [...s.courts];
+        const item = updatedCourts[courtIndex];
+        if (!item) return s;
+
+        updatedCourts[courtIndex] = {
+          ...item,
+          pricePerHour: rate,
+          totalCourtFee: Math.round(dur * rate),
         };
-        return recalculateSession(updated);
+
+        return recalculateSession({
+          ...s,
+          courts: updatedCourts,
+        });
       })
     );
     showToast('Đã cập nhật giá sân / giờ!');
+  };
+
+  const addCourtToSession = (sessionId: number, courtName: string) => {
+    let matched = courts.find((c) => c.courtName.toLowerCase() === courtName.toLowerCase().trim());
+    if (!matched) {
+      matched = {
+        id: Date.now() + Math.random(),
+        courtName: courtName.trim(),
+        pricePerHour: 120000,
+        status: 'IN_USE',
+      };
+      setCourts((prev) => [...prev, matched!]);
+    }
+
+    setSessions((prev) =>
+      prev.map((session) => {
+        if (session.id !== sessionId) return session;
+        if (session.courts.some((c) => c.courtId === matched!.id)) {
+          showToast('Sân này đã có trong phiên đánh!', 'error');
+          return session;
+        }
+
+        const dur = calculateDurationHours(session.startTime, session.endTime);
+        const newCourtItem: SessionCourtItem = {
+          id: Date.now(),
+          courtId: matched!.id,
+          courtName: matched!.courtName,
+          pricePerHour: matched!.pricePerHour,
+          totalCourtFee: Math.round(dur * matched!.pricePerHour),
+        };
+
+        const updated = {
+          ...session,
+          courts: [...session.courts, newCourtItem],
+        };
+        showToast(`Đã thêm sân "${matched!.courtName}" vào phiên!`);
+        return recalculateSession(updated);
+      })
+    );
+  };
+
+  const removeCourtFromSession = (sessionId: number, courtIndex: number) => {
+    setSessions((prev) =>
+      prev.map((session) => {
+        if (session.id !== sessionId) return session;
+        if (session.courts.length <= 1) {
+          showToast('Buổi chơi cần ít nhất 1 sân!', 'error');
+          return session;
+        }
+
+        const removedName = session.courts[courtIndex]?.courtName;
+        const updatedCourts = session.courts.filter((_, idx) => idx !== courtIndex);
+        showToast(`Đã gỡ sân "${removedName}"!`);
+        return recalculateSession({
+          ...session,
+          courts: updatedCourts,
+        });
+      })
+    );
   };
 
   const updateSessionServiceFee = (sessionId: number, fee: number) => {
@@ -787,6 +906,8 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         createSession,
         updateSessionNote,
         updateSessionCourtRate,
+        addCourtToSession,
+        removeCourtFromSession,
         updateSessionServiceFee,
         addShuttleToSession,
         updateShuttleUnitPrice,
@@ -810,6 +931,7 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         deleteShuttle,
         createReceipt,
         getCourtName,
+        getSessionCourtsDisplay,
       }}
     >
       {children}

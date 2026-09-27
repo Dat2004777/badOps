@@ -8,9 +8,13 @@ const sessionAlertSelect = {
   startTime: true,
   endTime: true,
   status: true,
-  court: {
+  courts: {
     select: {
-      courtName: true,
+      court: {
+        select: {
+          courtName: true,
+        },
+      },
     },
   },
   members: {
@@ -98,7 +102,8 @@ export const alertService = {
 
     return sessions.map((session) => ({
       id: session.id,
-      courtName: session.court.courtName,
+      courtName: session.courts.map((sc) => sc.court.courtName).join(", "),
+      courts: session.courts.map((sc) => sc.court.courtName),
       startTime: session.startTime,
       endTime: session.endTime,
       status: session.status,

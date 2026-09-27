@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../config/prisma";
-import { CreatePlaySessionDto, PlaySessionMemberInputDto, UpdatePlaySessionDto } from "../schema/play-session.schema";
+import { CreatePlaySessionDto, UpdatePlaySessionDto } from "../schema/play-session.schema";
 import resolveMemberId from "../utils/resolveMemberId.util";
 import calculateEqualSplit from "../utils/calculateEqualSplit.util";
 
@@ -16,11 +16,18 @@ const playSessionSelect = {
   status: true,
   createdAt: true,
 
-  court: {
+  courts: {
     select: {
       id: true,
-      courtName: true,
       pricePerHour: true,
+      totalCourtFee: true,
+      court: {
+        select: {
+          id: true,
+          courtName: true,
+          pricePerHour: true,
+        },
+      },
     },
   },
   members: {
@@ -79,27 +86,46 @@ export const playSessionService = {
 
   create: async (data: CreatePlaySessionDto) => {
     return await prisma.$transaction(async (tx) => {
-      // 1. Kiểm tra sân và lấy đơn giá giờ
-      const court = await tx.court.findUnique({
-        select: { id: true, pricePerHour: true, isDeleted: true },
-        where: { id: data.courtId },
-      });
-
-      if (!court) {
-        throw new Error("Sân không tồn tại");
-      }
-
-      if (court.isDeleted) {
-        throw new Error("Sân đã bị xóa khỏi hệ thống");
-      }
-
-      // 2. Tính tiền sân dựa trên thời lượng thực tế
+      // 1. Kiểm tra danh sách sân và tính tiền từng sân dựa trên thời lượng thực tế
       const start = new Date(data.startTime).getTime();
       const end = new Date(data.endTime).getTime();
       const durationHours = (end - start) / (1000 * 60 * 60);
-      const totalCourtFee = Math.round(durationHours * court.pricePerHour);
 
-      // 3. Lấy giá bán gốc từ bảng Shuttle và snapshot vào SessionShuttle
+      let totalCourtFee = 0;
+      const courtItemsToCreate = [];
+      const seenCourtIds = new Set<number>();
+
+      for (const item of data.courts) {
+        if (seenCourtIds.has(item.courtId)) {
+          throw new Error(`Sân ID ${item.courtId} bị chọn trùng lặp`);
+        }
+        seenCourtIds.add(item.courtId);
+
+        const court = await tx.court.findUnique({
+          select: { id: true, courtName: true, pricePerHour: true, isDeleted: true },
+          where: { id: item.courtId },
+        });
+
+        if (!court) {
+          throw new Error(`Sân ID ${item.courtId} không tồn tại`);
+        }
+
+        if (court.isDeleted) {
+          throw new Error(`Sân "${court.courtName}" đã bị xóa khỏi hệ thống`);
+        }
+
+        const rate = item.pricePerHour !== undefined ? item.pricePerHour : court.pricePerHour;
+        const courtFee = Math.round(durationHours * rate);
+        totalCourtFee += courtFee;
+
+        courtItemsToCreate.push({
+          courtId: item.courtId,
+          pricePerHour: rate,
+          totalCourtFee: courtFee,
+        });
+      }
+
+      // 2. Lấy giá bán gốc từ bảng Shuttle và snapshot vào SessionShuttle
       let totalShuttlecockFee = 0;
       const shuttleItemsToCreate = [];
       const seenShuttleIds = new Set<number>();
@@ -139,10 +165,10 @@ export const playSessionService = {
         });
       }
 
-      // 4. Tính tổng chi phí buổi chơi
+      // 3. Tính tổng chi phí buổi chơi
       const grandTotal = totalCourtFee + totalShuttlecockFee + data.totalServiceFee;
 
-      // 5. Tính toán chia tiền (tự chia nếu không nhập tay)
+      // 4. Tính toán chia tiền (tự chia nếu không nhập tay)
       const memberCount = data.members.length;
       const isManualInput = data.members.every((m) => typeof m.amount === "number" && m.amount >= 0);
       const autoShares = !isManualInput ? calculateEqualSplit(grandTotal, memberCount) : [];
@@ -169,10 +195,9 @@ export const playSessionService = {
         });
       }
 
-      // 6. Lưu vào DB và trả ra theo playSessionSelect
+      // 5. Lưu vào DB và trả ra theo playSessionSelect
       return await tx.playSession.create({
         data: {
-          courtId: data.courtId,
           startTime: new Date(data.startTime),
           endTime: new Date(data.endTime),
           totalCourtFee,
@@ -181,6 +206,9 @@ export const playSessionService = {
           grandTotal,
           note: data.note ?? null,
           status: "UPCOMING",
+          courts: {
+            create: courtItemsToCreate,
+          },
           members: {
             create: memberItemsToCreate,
           },
@@ -213,27 +241,46 @@ export const playSessionService = {
         throw new Error("Buổi chơi này đã bị hủy, không thể chỉnh sửa");
       }
 
-      // 2. Kiểm tra sân
-      const court = await tx.court.findUnique({
-        select: { id: true, pricePerHour: true, isDeleted: true },
-        where: { id: data.courtId },
-      });
-
-      if (!court) {
-        throw new Error("Sân không tồn tại");
-      }
-
-      if (court.isDeleted) {
-        throw new Error("Sân đã bị xóa khỏi hệ thống");
-      }
-
-      // 3. Tính tiền sân
+      // 2. Kiểm tra danh sách sân và tính tiền sân
       const start = new Date(data.startTime).getTime();
       const end = new Date(data.endTime).getTime();
       const durationHours = (end - start) / (1000 * 60 * 60);
-      const totalCourtFee = Math.round(durationHours * court.pricePerHour);
 
-      // 4. Snapshot đơn giá & trừ kho (CHỈ trừ khi chốt sang COMPLETED)
+      let totalCourtFee = 0;
+      const courtItemsToCreate = [];
+      const seenCourtIds = new Set<number>();
+
+      for (const item of data.courts) {
+        if (seenCourtIds.has(item.courtId)) {
+          throw new Error(`Sân ID ${item.courtId} bị chọn trùng lặp`);
+        }
+        seenCourtIds.add(item.courtId);
+
+        const court = await tx.court.findUnique({
+          select: { id: true, courtName: true, pricePerHour: true, isDeleted: true },
+          where: { id: item.courtId },
+        });
+
+        if (!court) {
+          throw new Error(`Sân ID ${item.courtId} không tồn tại`);
+        }
+
+        if (court.isDeleted) {
+          throw new Error(`Sân "${court.courtName}" đã bị xóa khỏi hệ thống`);
+        }
+
+        const rate = item.pricePerHour !== undefined ? item.pricePerHour : court.pricePerHour;
+        const courtFee = Math.round(durationHours * rate);
+        totalCourtFee += courtFee;
+
+        courtItemsToCreate.push({
+          courtId: item.courtId,
+          pricePerHour: rate,
+          totalCourtFee: courtFee,
+        });
+      }
+
+      // 3. Snapshot đơn giá & trừ kho (CHỈ trừ khi chốt sang COMPLETED)
       let totalShuttlecockFee = 0;
       const shuttleItemsToCreate = [];
       const seenShuttleIds = new Set<number>();
@@ -294,10 +341,10 @@ export const playSessionService = {
         }
       }
 
-      // 5. Tính tổng chi phí
+      // 4. Tính tổng chi phí
       const grandTotal = totalCourtFee + totalShuttlecockFee + data.totalServiceFee;
 
-      // 6. Xử lý chia tiền thành viên (Tự chia hoặc nhận số nhập tay)
+      // 5. Xử lý chia tiền thành viên (Tự chia hoặc nhận số nhập tay)
       const memberCount = data.members.length;
       const isManualInput = data.members.every((m) => typeof m.amount === "number" && m.amount >= 0);
       const autoShares = !isManualInput ? calculateEqualSplit(grandTotal, memberCount) : [];
@@ -333,15 +380,15 @@ export const playSessionService = {
         );
       }
 
-      // 7. Làm mới quan hệ con
+      // 6. Làm mới quan hệ con
+      await tx.playSessionCourt.deleteMany({ where: { playSessionId: id } });
       await tx.playSessionMember.deleteMany({ where: { playSessionId: id } });
       await tx.sessionShuttle.deleteMany({ where: { playSessionId: id } });
 
-      // 8. Cập nhật bản ghi cha
+      // 7. Cập nhật bản ghi cha
       return await tx.playSession.update({
         where: { id },
         data: {
-          courtId: data.courtId,
           startTime: new Date(data.startTime),
           endTime: new Date(data.endTime),
           totalCourtFee,
@@ -350,6 +397,9 @@ export const playSessionService = {
           grandTotal,
           status: data.status,
           note: data.note ?? null,
+          courts: {
+            create: courtItemsToCreate,
+          },
           members: {
             create: memberItemsToCreate,
           },

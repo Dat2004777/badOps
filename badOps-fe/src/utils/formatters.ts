@@ -26,6 +26,17 @@ export function formatTimeRange(startStr: string, endStr: string): string {
   }
 }
 
+export function formatDateOnly(dateStr: string): string {
+  try {
+    const d = new Date(dateStr);
+    const day = String(d.getDate()).padStart(2, '0');
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    return `${day}/${month}/${d.getFullYear()}`;
+  } catch {
+    return dateStr;
+  }
+}
+
 export function formatDateDisplay(dateStr: string): string {
   try {
     const d = new Date(dateStr);

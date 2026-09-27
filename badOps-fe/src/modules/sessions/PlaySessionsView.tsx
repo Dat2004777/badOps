@@ -6,17 +6,17 @@ import { PlaySessionCard } from './PlaySessionCard';
 import { formatTimeRange, getStatusMeta } from '@/utils/formatters';
 
 export const PlaySessionsView: React.FC = () => {
-  const { sessions, getCourtName } = useBadOps();
+  const { sessions, getSessionCourtsDisplay } = useBadOps();
   const [searchTerm, setSearchTerm] = useState('');
 
   const q = searchTerm.toLowerCase().trim();
   const filteredSessions = sessions.filter((session) => {
-    const courtName = getCourtName(session.courtId).toLowerCase();
+    const courtsDisplay = getSessionCourtsDisplay(session).toLowerCase();
     const note = (session.note || '').toLowerCase();
     const time = formatTimeRange(session.startTime, session.endTime);
     const statusMeta = getStatusMeta(session.status);
     return (
-      courtName.includes(q) ||
+      courtsDisplay.includes(q) ||
       note.includes(q) ||
       time.includes(q) ||
       statusMeta.label.toLowerCase().includes(q)

@@ -33,8 +33,6 @@ export const INITIAL_RECEIPTS: ShuttleReceipt[] = [
 export const INITIAL_SESSIONS: PlaySession[] = [
   {
     id: 1,
-    courtId: 3,
-    courtRate: 140000,
     startTime: "2026-09-27T18:00:00",
     endTime: "2026-09-27T20:00:00",
     totalCourtFee: 280000,
@@ -43,6 +41,9 @@ export const INITIAL_SESSIONS: PlaySession[] = [
     grandTotal: 420000,
     note: "Giao lưu Nội bộ CLB",
     status: "WAITING_PAYMENT",
+    courts: [
+      { id: 1, courtId: 3, courtName: "Sân VIP Thi Đấu 3", pricePerHour: 140000, totalCourtFee: 280000 },
+    ],
     shuttlesUsed: [
       { id: 1, shuttleId: 1, shuttleName: "Yonex Aerosensa 50", quantity: 4, pricePerPiece: 28000, totalPrice: 112000 }
     ],
@@ -55,8 +56,6 @@ export const INITIAL_SESSIONS: PlaySession[] = [
   },
   {
     id: 2,
-    courtId: 1,
-    courtRate: 110000,
     startTime: "2026-09-24T19:00:00",
     endTime: "2026-09-24T21:00:00",
     totalCourtFee: 220000,
@@ -65,6 +64,9 @@ export const INITIAL_SESSIONS: PlaySession[] = [
     grandTotal: 335000,
     note: "Giao lưu Trận Đôi Nam Nữ",
     status: "COMPLETED",
+    courts: [
+      { id: 2, courtId: 1, courtName: "Sân Tiêu Chuẩn 1", pricePerHour: 110000, totalCourtFee: 220000 },
+    ],
     shuttlesUsed: [
       { id: 2, shuttleId: 2, shuttleName: "Vina Star Đỏ", quantity: 5, pricePerPiece: 23000, totalPrice: 115000 }
     ],
@@ -76,8 +78,6 @@ export const INITIAL_SESSIONS: PlaySession[] = [
   },
   {
     id: 3,
-    courtId: 2,
-    courtRate: 110000,
     startTime: "2026-09-29T06:00:00",
     endTime: "2026-09-29T08:00:00",
     totalCourtFee: 220000,
@@ -86,6 +86,9 @@ export const INITIAL_SESSIONS: PlaySession[] = [
     grandTotal: 220000,
     note: "Luyện tập Kỹ thuật Đôi sáng sớm",
     status: "UPCOMING",
+    courts: [
+      { id: 3, courtId: 2, courtName: "Sân Tiêu Chuẩn 2", pricePerHour: 110000, totalCourtFee: 220000 },
+    ],
     shuttlesUsed: [],
     members: [
       { id: 8, memberId: 1, fullName: "Trần Anh Tuấn", amount: 110000, note: "Đã xác nhận", isPaid: false },
