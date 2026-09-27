@@ -12,11 +12,16 @@ const shuttleSelect = {
 
 export const shuttleService = {
   getAll: async () => {
-    return await prisma.shuttle.findMany({
+    const list = await prisma.shuttle.findMany({
       select: shuttleSelect,
       where: { isDeleted: false },
       orderBy: { createdAt: "desc" },
     });
+
+    return list.map((item) => ({
+      ...item,
+      profit: (item.pieceSellPrice ?? 0) - (item.pieceCostPrice ?? 0),
+    }));
   },
 
   getById: async (id: number) => {
@@ -34,7 +39,10 @@ export const shuttleService = {
     }
 
     const { isDeleted, ...result } = shuttle;
-    return result;
+    return {
+      ...result,
+      profit: (result.pieceSellPrice ?? 0) - (result.pieceCostPrice ?? 0),
+    };
   },
 
   create: async (data: CreateShuttleDto) => {
