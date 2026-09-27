@@ -55,7 +55,7 @@ export const ShuttleListSubscreen: React.FC = () => {
                   } px-2 py-0.5 rounded-md text-[11px]`}
                 >
                   {s.remainingQuantity === 0
-                    ? 'Đã hết (0 quả)'
+                    ? 'Đã hết'
                     : `Còn ${s.remainingQuantity} quả`}
                 </span>
               </div>

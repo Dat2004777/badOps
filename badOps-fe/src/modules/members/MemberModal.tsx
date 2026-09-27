@@ -20,31 +20,44 @@ export const MemberModal: React.FC = () => {
 
   const [name, setName] = useState('');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (isNew) {
       setName('');
       setShowDeleteConfirm(false);
+      setIsSubmitting(false);
     } else if (member) {
       setName(member.fullName);
       setShowDeleteConfirm(false);
+      setIsSubmitting(false);
     }
   }, [editingMemberId, member, isNew]);
 
   const isDirty = isNew ? name.trim().length > 0 : name.trim().length > 0 && name.trim() !== member?.fullName;
 
-  const handleSave = () => {
-    if (!name.trim()) return;
-    if (isNew) {
-      createMember(name.trim());
-    } else if (typeof editingMemberId === 'number') {
-      updateMember(editingMemberId, name.trim());
+  const handleSave = async () => {
+    if (!name.trim() || isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      if (isNew) {
+        await createMember(name.trim());
+      } else if (typeof editingMemberId === 'number') {
+        await updateMember(editingMemberId, name.trim());
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  const handleDelete = () => {
-    if (typeof editingMemberId === 'number') {
-      deleteMember(editingMemberId);
+  const handleDelete = async () => {
+    if (typeof editingMemberId === 'number' && !isSubmitting) {
+      setIsSubmitting(true);
+      try {
+        await deleteMember(editingMemberId);
+      } finally {
+        setIsSubmitting(false);
+      }
     }
   };
 
@@ -122,15 +135,15 @@ export const MemberModal: React.FC = () => {
 
             <Button
               onClick={handleSave}
-              disabled={!isDirty}
+              disabled={!isDirty || isSubmitting}
               className={`w-full py-2.5 text-xs flex items-center justify-center gap-1.5 ${
-                isDirty
+                isDirty && !isSubmitting
                   ? 'bg-brand-600 hover:bg-brand-700 text-white shadow-md shadow-brand-500/25'
                   : 'bg-slate-200 text-slate-400 cursor-not-allowed'
               }`}
             >
               <Save className="w-3.5 h-3.5" />
-              <span>Lưu</span>
+              <span>{isSubmitting ? 'Đang lưu...' : 'Lưu'}</span>
             </Button>
           </div>
         ) : (
@@ -151,6 +164,7 @@ export const MemberModal: React.FC = () => {
                 variant="outline"
                 size="sm"
                 onClick={() => setShowDeleteConfirm(false)}
+                disabled={isSubmitting}
                 className="py-1.5"
               >
                 Hủy
@@ -159,9 +173,10 @@ export const MemberModal: React.FC = () => {
                 variant="destructiveSolid"
                 size="sm"
                 onClick={handleDelete}
+                disabled={isSubmitting}
                 className="py-1.5"
               >
-                Xác nhận xóa
+                {isSubmitting ? 'Đang xóa...' : 'Xác nhận xóa'}
               </Button>
             </div>
           </div>

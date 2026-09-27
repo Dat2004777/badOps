@@ -10,13 +10,13 @@ import {
   SessionCourtItem,
 } from '@/types';
 import {
-  INITIAL_COURTS,
-  INITIAL_MEMBERS,
   INITIAL_RECEIPTS,
   INITIAL_SESSIONS,
   INITIAL_SHUTTLES,
 } from '@/utils/initialData';
 import { ToastType } from '@/components/ui/toast';
+import { memberApi } from '@/services/memberApi';
+import { courtApi } from '@/services/courtApi';
 
 interface ToastState {
   message: string | null;
@@ -90,14 +90,18 @@ interface BadOpsContextType {
   cancelSession: (sessionId: number) => void;
 
   // Members Actions
-  createMember: (fullName: string) => void;
-  updateMember: (id: number, fullName: string) => void;
-  deleteMember: (id: number) => void;
+  createMember: (fullName: string) => Promise<void>;
+  updateMember: (id: number, fullName: string) => Promise<void>;
+  deleteMember: (id: number) => Promise<void>;
+  refreshMembers: () => Promise<void>;
+  isLoadingMembers: boolean;
 
   // Courts Actions
-  createCourt: (courtName: string, pricePerHour: number) => void;
-  updateCourt: (id: number, courtName: string, pricePerHour: number) => void;
-  deleteCourt: (id: number) => void;
+  createCourt: (courtName: string, pricePerHour: number) => Promise<void>;
+  updateCourt: (id: number, courtName: string, pricePerHour: number, status?: 'IN_USE' | 'STOPPED') => Promise<void>;
+  deleteCourt: (id: number) => Promise<void>;
+  refreshCourts: () => Promise<void>;
+  isLoadingCourts: boolean;
 
   // Shuttles Actions
   createShuttle: (shuttleName: string, sellPrice: number) => void;
@@ -208,8 +212,10 @@ function saveToStorage<T>(key: string, value: T) {
 }
 
 export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [courts, setCourts] = useState<Court[]>(() => loadFromStorage('courts', INITIAL_COURTS));
-  const [members, setMembers] = useState<Member[]>(() => loadFromStorage('members', INITIAL_MEMBERS));
+  const [courts, setCourts] = useState<Court[]>([]);
+  const [isLoadingCourts, setIsLoadingCourts] = useState(false);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [isLoadingMembers, setIsLoadingMembers] = useState(false);
   const [shuttles, setShuttles] = useState<Shuttle[]>(() => loadFromStorage('shuttles', INITIAL_SHUTTLES));
   const [receipts, setReceipts] = useState<ShuttleReceipt[]>(() => loadFromStorage('receipts', INITIAL_RECEIPTS));
   const [sessions, setSessions] = useState<PlaySession[]>(() => loadFromStorage('sessions', INITIAL_SESSIONS));
@@ -232,9 +238,40 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     isVisible: false,
   });
 
+  const refreshMembers = async () => {
+    try {
+      setIsLoadingMembers(true);
+      const data = await memberApi.getAll();
+      setMembers(data);
+    } catch (err: any) {
+      console.error('Lỗi tải thành viên từ BE:', err);
+    } finally {
+      setIsLoadingMembers(false);
+    }
+  };
+
+  const refreshCourts = async () => {
+    try {
+      setIsLoadingCourts(true);
+      const data = await courtApi.getAll();
+      setCourts(data);
+    } catch (err: any) {
+      console.error('Lỗi tải danh sách sân từ BE:', err);
+    } finally {
+      setIsLoadingCourts(false);
+    }
+  };
+
+  useEffect(() => {
+    try {
+      localStorage.removeItem(STORAGE_PREFIX + 'members');
+      localStorage.removeItem(STORAGE_PREFIX + 'courts');
+    } catch {}
+    refreshMembers();
+    refreshCourts();
+  }, []);
+
   // Sync to storage
-  useEffect(() => saveToStorage('courts', courts), [courts]);
-  useEffect(() => saveToStorage('members', members), [members]);
   useEffect(() => saveToStorage('shuttles', shuttles), [shuttles]);
   useEffect(() => saveToStorage('receipts', receipts), [receipts]);
   useEffect(() => saveToStorage('sessions', sessions), [sessions]);
@@ -730,57 +767,94 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   // --- MEMBERS ---
-  const createMember = (fullName: string) => {
-    const newMember: Member = {
-      id: Date.now(),
-      fullName: fullName.trim(),
-    };
-    setMembers((prev) => [...prev, newMember]);
-    setEditingMemberId(null);
-    showToast(`Đã thêm thành viên "${fullName}"!`);
+  const createMember = async (fullName: string) => {
+    const trimmed = fullName.trim();
+    if (!trimmed) return;
+    try {
+      const newMember = await memberApi.create(trimmed);
+      setMembers((prev) => [newMember, ...prev.filter((m) => m.id !== newMember.id)]);
+      setEditingMemberId(null);
+      showToast(`Đã thêm thành viên "${newMember.fullName}"!`);
+    } catch (err: any) {
+      console.error('Error creating member:', err);
+      showToast(err.message || 'Lỗi khi tạo thành viên!', 'error');
+    }
   };
 
-  const updateMember = (id: number, fullName: string) => {
-    setMembers((prev) =>
-      prev.map((m) => (m.id === id ? { ...m, fullName: fullName.trim() } : m))
-    );
-    setEditingMemberId(null);
-    showToast(`Đã cập nhật tên "${fullName}"!`);
+  const updateMember = async (id: number, fullName: string) => {
+    const trimmed = fullName.trim();
+    if (!trimmed) return;
+    try {
+      const updated = await memberApi.update(id, trimmed);
+      setMembers((prev) =>
+        prev.map((m) => (m.id === id ? updated : m))
+      );
+      setEditingMemberId(null);
+      showToast(`Đã cập nhật tên "${updated.fullName}"!`);
+    } catch (err: any) {
+      console.error('Error updating member:', err);
+      showToast(err.message || 'Lỗi khi cập nhật thành viên!', 'error');
+    }
   };
 
-  const deleteMember = (id: number) => {
-    setMembers((prev) => prev.filter((m) => m.id !== id));
-    setEditingMemberId(null);
-    showToast('Đã xóa thành viên!');
+  const deleteMember = async (id: number) => {
+    try {
+      await memberApi.delete(id);
+      setMembers((prev) => prev.filter((m) => m.id !== id));
+      setEditingMemberId(null);
+      showToast('Đã xóa thành viên!');
+    } catch (err: any) {
+      console.error('Error deleting member:', err);
+      showToast(err.message || 'Lỗi khi xóa thành viên!', 'error');
+    }
   };
 
   // --- COURTS ---
-  const createCourt = (courtName: string, pricePerHour: number) => {
-    const newCourt: Court = {
-      id: Date.now(),
-      courtName: courtName.trim(),
-      pricePerHour,
-      status: 'IN_USE',
-    };
-    setCourts((prev) => [...prev, newCourt]);
-    setEditingCourtId(null);
-    showToast(`Đã thêm sân "${courtName}"!`);
+  const createCourt = async (courtName: string, pricePerHour: number) => {
+    const trimmed = courtName.trim();
+    if (!trimmed || pricePerHour <= 0) return;
+    try {
+      const newCourt = await courtApi.create(trimmed, pricePerHour);
+      setCourts((prev) => [newCourt, ...prev.filter((c) => c.id !== newCourt.id)]);
+      setEditingCourtId(null);
+      showToast(`Đã thêm sân "${newCourt.courtName}"!`);
+    } catch (err: any) {
+      console.error('Error creating court:', err);
+      showToast(err.message || 'Lỗi khi tạo sân!', 'error');
+    }
   };
 
-  const updateCourt = (id: number, courtName: string, pricePerHour: number) => {
-    setCourts((prev) =>
-      prev.map((c) =>
-        c.id === id ? { ...c, courtName: courtName.trim(), pricePerHour } : c
-      )
-    );
-    setEditingCourtId(null);
-    showToast(`Đã cập nhật sân "${courtName}"!`);
+  const updateCourt = async (
+    id: number,
+    courtName: string,
+    pricePerHour: number,
+    status: 'IN_USE' | 'STOPPED' = 'IN_USE'
+  ) => {
+    const trimmed = courtName.trim();
+    if (!trimmed || pricePerHour <= 0) return;
+    try {
+      const updated = await courtApi.update(id, trimmed, pricePerHour, status);
+      setCourts((prev) =>
+        prev.map((c) => (c.id === id ? updated : c))
+      );
+      setEditingCourtId(null);
+      showToast(`Đã cập nhật sân "${updated.courtName}"!`);
+    } catch (err: any) {
+      console.error('Error updating court:', err);
+      showToast(err.message || 'Lỗi khi cập nhật sân!', 'error');
+    }
   };
 
-  const deleteCourt = (id: number) => {
-    setCourts((prev) => prev.filter((c) => c.id !== id));
-    setEditingCourtId(null);
-    showToast('Đã xóa sân!');
+  const deleteCourt = async (id: number) => {
+    try {
+      await courtApi.delete(id);
+      setCourts((prev) => prev.filter((c) => c.id !== id));
+      setEditingCourtId(null);
+      showToast('Đã xóa sân!');
+    } catch (err: any) {
+      console.error('Error deleting court:', err);
+      showToast(err.message || 'Lỗi khi xóa sân!', 'error');
+    }
   };
 
   // --- SHUTTLES ---
@@ -923,9 +997,13 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         createMember,
         updateMember,
         deleteMember,
+        refreshMembers,
+        isLoadingMembers,
         createCourt,
         updateCourt,
         deleteCourt,
+        refreshCourts,
+        isLoadingCourts,
         createShuttle,
         updateShuttle,
         deleteShuttle,

@@ -10,7 +10,7 @@ export const CreateCourtSchema = z.object({
 export const UpdateCourtSchema = z.object({
   courtName: z.string().trim().min(1, "Tên sân không được để trống"),
   pricePerHour: z.number().int().nonnegative("Giá sân 1 giờ phải >= 0"),
-  status: CourtStatusEnum,
+  status: CourtStatusEnum.optional().default("IN_USE"),
 });
 
 export type CourtStatus = z.infer<typeof CourtStatusEnum>;

@@ -22,16 +22,19 @@ export const CourtModal: React.FC = () => {
   const [name, setName] = useState('');
   const [priceStr, setPriceStr] = useState('');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (isNew) {
       setName('');
       setPriceStr('');
       setShowDeleteConfirm(false);
+      setIsSubmitting(false);
     } else if (court) {
       setName(court.courtName);
       setPriceStr(court.pricePerHour.toLocaleString('vi-VN'));
       setShowDeleteConfirm(false);
+      setIsSubmitting(false);
     }
   }, [editingCourtId, court, isNew]);
 
@@ -47,18 +50,28 @@ export const CourtModal: React.FC = () => {
     setPriceStr(raw ? parseInt(raw, 10).toLocaleString('vi-VN') : '');
   };
 
-  const handleSave = () => {
-    if (!name.trim() || priceNum <= 0) return;
-    if (isNew) {
-      createCourt(name.trim(), priceNum);
-    } else if (typeof editingCourtId === 'number') {
-      updateCourt(editingCourtId, name.trim(), priceNum);
+  const handleSave = async () => {
+    if (!name.trim() || priceNum <= 0 || isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      if (isNew) {
+        await createCourt(name.trim(), priceNum);
+      } else if (typeof editingCourtId === 'number') {
+        await updateCourt(editingCourtId, name.trim(), priceNum, court?.status || 'IN_USE');
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  const handleDelete = () => {
-    if (typeof editingCourtId === 'number') {
-      deleteCourt(editingCourtId);
+  const handleDelete = async () => {
+    if (typeof editingCourtId === 'number' && !isSubmitting) {
+      setIsSubmitting(true);
+      try {
+        await deleteCourt(editingCourtId);
+      } finally {
+        setIsSubmitting(false);
+      }
     }
   };
 
@@ -165,15 +178,15 @@ export const CourtModal: React.FC = () => {
 
             <Button
               onClick={handleSave}
-              disabled={!isDirty}
+              disabled={!isDirty || isSubmitting}
               className={`w-full py-2.5 text-xs flex items-center justify-center gap-1.5 ${
-                isDirty
+                isDirty && !isSubmitting
                   ? 'bg-brand-600 hover:bg-brand-700 text-white shadow-md shadow-brand-500/25'
                   : 'bg-slate-200 text-slate-400 cursor-not-allowed'
               }`}
             >
               <Save className="w-3.5 h-3.5" />
-              <span>Lưu</span>
+              <span>{isSubmitting ? 'Đang lưu...' : 'Lưu'}</span>
             </Button>
           </div>
         ) : (
@@ -194,6 +207,7 @@ export const CourtModal: React.FC = () => {
                 variant="outline"
                 size="sm"
                 onClick={() => setShowDeleteConfirm(false)}
+                disabled={isSubmitting}
                 className="py-1.5"
               >
                 Hủy
@@ -202,9 +216,10 @@ export const CourtModal: React.FC = () => {
                 variant="destructiveSolid"
                 size="sm"
                 onClick={handleDelete}
+                disabled={isSubmitting}
                 className="py-1.5"
               >
-                Xác nhận xóa
+                {isSubmitting ? 'Đang xóa...' : 'Xác nhận xóa'}
               </Button>
             </div>
           </div>

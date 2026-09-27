@@ -4,7 +4,7 @@ import { useBadOps } from '@/context/BadOpsContext';
 import { SearchInput } from '@/components/common/SearchInput';
 
 export const MembersView: React.FC = () => {
-  const { members, openMemberModal } = useBadOps();
+  const { members, openMemberModal, isLoadingMembers } = useBadOps();
   const [searchTerm, setSearchTerm] = useState('');
 
   const filteredMembers = members.filter((m) =>
@@ -25,16 +25,26 @@ export const MembersView: React.FC = () => {
             Danh sách thành viên
           </h4>
           <span className="text-[11px] text-slate-400 font-medium">
-            {filteredMembers.length} thành viên
+            {isLoadingMembers ? 'Đang tải...' : `${filteredMembers.length} thành viên`}
           </span>
         </div>
 
-        {filteredMembers.length === 0 ? (
+        {isLoadingMembers && members.length === 0 ? (
+          <div className="text-center py-12 bg-white rounded-2xl border border-slate-200">
+            <div className="w-6 h-6 border-2 border-brand-500 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
+            <p className="text-xs text-slate-500 font-semibold">Đang tải danh sách thành viên từ máy chủ...</p>
+          </div>
+        ) : filteredMembers.length === 0 ? (
           <div className="text-center py-10 bg-white rounded-2xl border border-slate-200">
             <UserX className="w-8 h-8 text-slate-300 mx-auto mb-2" />
             <p className="text-xs text-slate-500 font-semibold">
-              Không tìm thấy thành viên phù hợp
+              {searchTerm ? 'Không tìm thấy thành viên phù hợp' : 'Chưa có thành viên nào trong hệ thống'}
             </p>
+            {!searchTerm && (
+              <p className="text-[11px] text-slate-400 mt-1">
+                Bấm nút <span className="font-bold text-brand-600">+</span> góc phải trên cùng để thêm thành viên mới
+              </p>
+            )}
           </div>
         ) : (
           <div className="space-y-2">

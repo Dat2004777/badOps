@@ -1,21 +1,8 @@
 import { Court, Member, PlaySession, Shuttle, ShuttleReceipt } from '@/types';
 
-export const INITIAL_COURTS: Court[] = [
-  { id: 1, courtName: "Sân Tiêu Chuẩn 1", pricePerHour: 110000, status: "IN_USE" },
-  { id: 2, courtName: "Sân Tiêu Chuẩn 2", pricePerHour: 110000, status: "IN_USE" },
-  { id: 3, courtName: "Sân VIP Thi Đấu 3", pricePerHour: 140000, status: "IN_USE" },
-  { id: 4, courtName: "Sân Khán Đài 4", pricePerHour: 150000, status: "IN_USE" },
-];
+export const INITIAL_COURTS: Court[] = [];
 
-export const INITIAL_MEMBERS: Member[] = [
-  { id: 1, fullName: "Trần Anh Tuấn" },
-  { id: 2, fullName: "Nguyễn Văn Minh" },
-  { id: 3, fullName: "Lê Hoàng Lan" },
-  { id: 4, fullName: "Phạm Quốc Bảo" },
-  { id: 5, fullName: "Hoàng Thị Trâm" },
-  { id: 6, fullName: "Đặng Duy Khoa" },
-  { id: 7, fullName: "Ngô Hải Long" },
-];
+export const INITIAL_MEMBERS: Member[] = [];
 
 export const INITIAL_SHUTTLES: Shuttle[] = [
   { id: 1, shuttleName: "Yonex Aerosensa 50", remainingQuantity: 6, piecesPerTube: 12, pieceCostPrice: 24000, pieceSellPrice: 28000 },

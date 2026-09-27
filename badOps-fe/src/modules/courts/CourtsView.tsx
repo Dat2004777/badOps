@@ -4,7 +4,7 @@ import { useBadOps } from '@/context/BadOpsContext';
 import { SearchInput } from '@/components/common/SearchInput';
 
 export const CourtsView: React.FC = () => {
-  const { courts, openCourtModal } = useBadOps();
+  const { courts, openCourtModal, isLoadingCourts } = useBadOps();
   const [searchTerm, setSearchTerm] = useState('');
 
   const filteredCourts = courts.filter((c) =>
@@ -25,16 +25,26 @@ export const CourtsView: React.FC = () => {
             Danh sách sân
           </h4>
           <span className="text-[11px] text-slate-400 font-medium">
-            {filteredCourts.length} sân
+            {isLoadingCourts ? 'Đang tải...' : `${filteredCourts.length} sân`}
           </span>
         </div>
 
-        {filteredCourts.length === 0 ? (
+        {isLoadingCourts && courts.length === 0 ? (
+          <div className="text-center py-12 bg-white rounded-2xl border border-slate-200">
+            <div className="w-6 h-6 border-2 border-brand-500 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
+            <p className="text-xs text-slate-500 font-semibold">Đang tải danh sách sân từ máy chủ...</p>
+          </div>
+        ) : filteredCourts.length === 0 ? (
           <div className="text-center py-10 bg-white rounded-2xl border border-slate-200">
             <LayoutGrid className="w-8 h-8 text-slate-300 mx-auto mb-2" />
             <p className="text-xs text-slate-500 font-semibold">
-              Không tìm thấy sân phù hợp
+              {searchTerm ? 'Không tìm thấy sân phù hợp' : 'Chưa có sân nào trong hệ thống'}
             </p>
+            {!searchTerm && (
+              <p className="text-[11px] text-slate-400 mt-1">
+                Bấm nút <span className="font-bold text-brand-600">+</span> góc phải trên cùng để thêm sân mới
+              </p>
+            )}
           </div>
         ) : (
           <div className="space-y-2">
