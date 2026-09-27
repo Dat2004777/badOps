@@ -18,6 +18,10 @@ app.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 
 app.use("/api", rootRouter);
 
+app.get("/health", (req, res) => {
+  res.status(200).send("OK");
+});
+
 app.listen(PORT, () => {
   console.log(`🚀 BadmiOps Server đang chạy tại: http://localhost:${PORT}`);
   console.log(`📄 Swagger UI Document: http://localhost:${PORT}/docs`);
