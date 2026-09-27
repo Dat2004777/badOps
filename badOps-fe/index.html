@@ -44,8 +44,8 @@
       height: 0 !important;
     }
     * {
-      -ms-overflow-style: none !important; /* IE và Edge cũ */
-      scrollbar-width: none !important; /* Firefox */
+      -ms-overflow-style: none !important;
+      scrollbar-width: none !important;
     }
 
     /* Ngăn chặn iOS Safari tự động phóng to (auto-zoom) khi focus vào ô input */
@@ -116,6 +116,7 @@
           <!-- Rendered dynamically by JavaScript -->
         </div>
       </section>
+
       <!-- ================= SCREEN 2: CẦU ================= -->
       <section id="screen-shuttlecock" class="tab-screen hidden space-y-4">
         <div class="bg-gradient-to-r from-teal-800 to-emerald-900 text-white p-4 rounded-2xl shadow-sm">
@@ -188,6 +189,7 @@
             <div id="shuttleListContainer" class="space-y-2"></div>
           </div>
         </div>
+
         <!-- Subscreen 2: Shuttle Receipts -->
         <div id="subscreen-shuttle-receipts" class="hidden space-y-3">
           <div class="relative">
@@ -276,6 +278,7 @@
         <span class="text-[11px] font-medium">Thành Viên</span>
       </button>
     </nav>
+
     <!-- ================= MODAL 1: CHI TIẾT PHIÊN ĐÁNH CẦU (PlaySession) ================= -->
     <div id="playSessionModal" onclick="handlePlaySessionBackdropClick(event)" class="hidden absolute inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 transition-all duration-300">
       <div onclick="event.stopPropagation()" class="bg-white w-full sm:max-w-[400px] max-h-[90vh] flex flex-col rounded-3xl shadow-2xl overflow-hidden my-auto">
@@ -293,9 +296,16 @@
             </button>
           </div>
 
-          <!-- Hàng 2: Tên sân thi đấu nổi bật -->
-          <div>
-            <h3 id="sessionModalCourtName" class="text-base font-black text-slate-900 leading-snug tracking-tight">Sân VIP Thi Đấu 3</h3>
+          <!-- Hàng 2: Danh sách sân thi đấu và cấu hình giá sân theo giờ -->
+          <div class="space-y-1.5 pt-1">
+            <div class="flex justify-between items-center">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                <i class="fa-solid fa-table-tennis-paddle-ball text-brand-600"></i> Sân Thi Đấu
+              </span>
+            </div>
+            <div id="sessionModalCourtConfigList" class="space-y-1.5 bg-slate-50 p-2 rounded-xl border border-slate-100">
+              <!-- Rendered dynamically -->
+            </div>
           </div>
 
           <!-- Hàng 3: Giờ chơi, số lượng người -->
@@ -309,7 +319,7 @@
             </span>
           </div>
 
-          <!-- Hàng 4: Phần ghi chú nhảy xuống thành 1 dòng riêng (có thể sửa trực tiếp) -->
+          <!-- Hàng 4: Phần ghi chú -->
           <div id="sessionModalNoteWrapper" class="flex items-center gap-1.5 pt-1">
             <i class="fa-solid fa-note-sticky text-amber-500 text-[11px] shrink-0"></i>
             <input 
@@ -325,7 +335,7 @@
         <!-- Scrollable Modal Content -->
         <div class="flex-1 overflow-y-auto p-4 space-y-3.5 text-xs">
 
-          <!-- Cost Breakdown Card: Chữ 'đ' hiển thị trong ô input, nhập số thuần -->
+          <!-- Cost Breakdown Card: Hiển thị tổng hóa đơn, tiền sân, tiền cầu, dịch vụ -->
           <div class="bg-gradient-to-br from-emerald-50/90 via-teal-50/60 to-emerald-50/40 p-3.5 rounded-2xl border border-emerald-200/90 shadow-sm space-y-2.5">
             <div class="flex justify-between items-center pb-2 border-b border-emerald-200/70">
               <span class="text-emerald-950 font-bold text-xs flex items-center gap-1.5">
@@ -338,10 +348,12 @@
                 <span class="text-slate-400 block text-[10px] font-medium">Tiền sân:</span>
                 <span id="sessionModalCourtFee" class="font-extrabold text-slate-800">280.000đ</span>
               </div>
+
               <div class="bg-white/80 p-2 rounded-xl border border-emerald-100">
                 <span class="text-slate-400 block text-[10px] font-medium">Tiền cầu:</span>
                 <span id="sessionModalShuttleFee" class="font-extrabold text-emerald-700">112.000đ</span>
               </div>
+
               <div class="bg-white/80 p-2 rounded-xl border border-emerald-100">
                 <span class="text-slate-400 block text-[10px] font-medium">Dịch vụ / Nước:</span>
                 <div class="relative flex items-center mt-0.5">
@@ -361,6 +373,7 @@
               </div>
             </div>
           </div>
+
           <!-- Section: Cầu Đã Dùng (SessionShuttle) -->
           <div class="space-y-2">
             <div class="flex justify-between items-center">
@@ -368,16 +381,15 @@
                 <i class="fa-solid fa-feather-pointed text-brand-600"></i> Cầu Đã Dùng
               </span>
               
-              <!-- Bên trái nút thêm cầu hiển thị tổng số cầu (text thường) -->
               <div class="flex items-center gap-1.5">
                 <span id="sessionModalTotalShuttlesBadge" class="text-xs text-slate-500 font-medium">0 quả</span>
-                <button id="sessionModalAddShuttleBtn" onclick="toggleAddShuttleInlineForm()" class="text-[11px] font-bold text-brand-600 hover:text-brand-700 bg-brand-50 hover:bg-brand-100 px-2 py-1 rounded-lg transition active:scale-95 flex items-center gap-1">
+                <button id="sessionModalAddShuttleBtn" onclick="toggleAddShuttleInlineForm()" class="text-[11px] font-bold text-brand-600 hover:text-brand-700 bg-brand-50 hover:bg-brand-100 px-2.5 py-1 rounded-lg transition active:scale-95 flex items-center gap-1">
                   <i class="fa-solid fa-plus text-[10px]"></i> Thêm cầu
                 </button>
               </div>
             </div>
 
-            <!-- Inline Form to Add Shuttles: Cho phép gõ hoặc chọn trong list -->
+            <!-- Inline Form to Add Shuttles -->
             <div id="addShuttleInlineForm" class="hidden bg-slate-50 p-2.5 rounded-xl border border-brand-200 space-y-2">
               <div class="grid grid-cols-2 gap-2">
                 <div>
@@ -402,7 +414,7 @@
               </div>
             </div>
 
-            <!-- List of Shuttles -->
+            <!-- List of Shuttles with editable price per piece matching service fee style -->
             <div id="sessionModalShuttleList" class="space-y-1.5 bg-slate-50 p-2 rounded-xl border border-slate-100">
               <!-- Rendered dynamically -->
             </div>
@@ -415,7 +427,6 @@
                 <i class="fa-solid fa-users text-brand-600"></i> Thành Viên
               </span>
               
-              <!-- Bên trái nút thêm người hiển thị số người đã trả (vàng khi chưa đủ, xanh khi đủ) -->
               <div class="flex items-center gap-1.5">
                 <span id="sessionModalPaidMembersBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-md border transition-colors">0/0 đã trả</span>
                 <button id="sessionModalAddMemberBtn" onclick="toggleAddMemberInlineForm()" class="text-[11px] font-bold text-brand-600 hover:text-brand-700 bg-brand-50 hover:bg-brand-100 px-2.5 py-1 rounded-lg transition active:scale-95">
@@ -424,7 +435,7 @@
               </div>
             </div>
 
-            <!-- Inline Form to Add Member (Select or Custom Input) -->
+            <!-- Inline Form to Add Member -->
             <div id="addMemberInlineForm" class="hidden bg-slate-50 p-2.5 rounded-xl border border-brand-200 space-y-2">
               <div>
                 <label class="block text-[10px] font-bold text-slate-600 mb-1">Tên thành viên (chọn hoặc tự nhập):</label>
@@ -515,6 +526,7 @@
 
       </div>
     </div>
+
     <!-- ================= MODAL 2: TẠO PHIÊN ĐÁNH MỚI ================= -->
     <div id="newSessionModal" onclick="handleNewSessionBackdropClick(event)" class="hidden absolute inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 transition-all duration-300">
       <div onclick="event.stopPropagation()" class="bg-white w-full sm:max-w-[380px] max-h-[90vh] overflow-y-auto rounded-3xl p-5 space-y-4 shadow-2xl my-auto animate-in fade-in zoom-in-95 duration-200">
@@ -609,6 +621,7 @@
         </div>
       </div>
     </div>
+
     <!-- ================= MODAL 3: THÀNH VIÊN (Member) ================= -->
     <div id="memberModal" onclick="handleMemberBackdropClick(event)" class="hidden absolute inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 transition-all duration-300">
       <div onclick="event.stopPropagation()" class="bg-white w-full sm:max-w-[360px] rounded-3xl p-5 space-y-4 shadow-2xl my-auto animate-in fade-in zoom-in-95 duration-200">
@@ -748,6 +761,7 @@
         </div>
       </div>
     </div>
+
     <!-- ================= MODAL 5: LOẠI CẦU (Shuttle) ================= -->
     <div id="shuttleModal" onclick="handleShuttleBackdropClick(event)" class="hidden absolute inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 transition-all duration-300">
       <div onclick="event.stopPropagation()" class="bg-white w-full sm:max-w-[360px] rounded-3xl p-5 space-y-4 shadow-2xl my-auto animate-in fade-in zoom-in-95 duration-200">
@@ -846,6 +860,7 @@
         </div>
       </div>
     </div>
+
     <!-- ================= MODAL 6: PHIẾU NHẬP CẦU (Receipt) ================= -->
     <div id="receiptModal" onclick="handleReceiptBackdropClick(event)" class="hidden absolute inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 transition-all duration-300">
       <div onclick="event.stopPropagation()" class="bg-white w-full sm:max-w-[380px] max-h-[90vh] overflow-y-auto rounded-3xl p-5 space-y-4 shadow-2xl my-auto animate-in fade-in zoom-in-95 duration-200">
@@ -920,6 +935,7 @@
     </div>
 
   </div>
+
   <script>
     // ==========================================
     // IN-MEMORY DATABASE STATE (MATCHING PRISMA)
@@ -962,6 +978,7 @@
         courtId: 3,
         startTime: "2026-09-27T18:00:00",
         endTime: "2026-09-27T20:00:00",
+        courtRate: 140000,
         totalCourtFee: 280000,
         totalShuttlecockFee: 112000,
         totalServiceFee: 28000,
@@ -983,6 +1000,7 @@
         courtId: 1,
         startTime: "2026-09-24T19:00:00",
         endTime: "2026-09-24T21:00:00",
+        courtRate: 110000,
         totalCourtFee: 220000,
         totalShuttlecockFee: 115000,
         totalServiceFee: 0,
@@ -1003,6 +1021,7 @@
         courtId: 2,
         startTime: "2026-09-29T06:00:00",
         endTime: "2026-09-29T08:00:00",
+        courtRate: 110000,
         totalCourtFee: 220000,
         totalShuttlecockFee: 0,
         totalServiceFee: 0,
@@ -1047,9 +1066,7 @@
       const noteInput = document.getElementById('sessionModalNoteInput');
       const serviceInput = document.getElementById('sessionModalServiceFeeInput');
 
-      if (noteInput) {
-        session.note = noteInput.value.trim();
-      }
+      if (noteInput) session.note = noteInput.value.trim();
 
       if (serviceInput) {
         const cleanFee = parseInt((serviceInput.value || '').replace(/[^\d]/g, ''), 10) || 0;
@@ -1062,7 +1079,6 @@
       showToast('Đã lưu thay đổi phiên đánh thành công!');
     }
 
-    // Helper: Status Metadata
     function getStatusMeta(status) {
       const map = {
         'UPCOMING': { label: 'Sắp tới', bg: 'bg-slate-100', text: 'text-slate-700', border: 'border-slate-200', dotColor: 'bg-slate-400' },
@@ -1074,7 +1090,7 @@
       };
       return map[status] || { label: status, bg: 'bg-slate-100', text: 'text-slate-600', border: 'border-slate-200', dotColor: 'bg-slate-400' };
     }
-    // Helper: Date & Time formatters
+
     function formatTimeRange(startStr, endStr) {
       try {
         const start = new Date(startStr);
@@ -1109,9 +1125,6 @@
       return court ? court.name : `Sân #${courtId}`;
     }
 
-    // ==========================================
-    // RENDER: PLAY SESSIONS LIST (SCREEN 1)
-    // ==========================================
     function renderPlaySessionsList(filterText = '') {
       const container = document.getElementById('playSessionsContainer');
       const countText = document.getElementById('bookingCountText');
@@ -1160,7 +1173,6 @@
           ? 'bg-amber-100 text-amber-900 border-amber-200' 
           : 'bg-slate-100 text-slate-700 border-slate-200';
 
-        // Nút hủy trên card: Chỉ hiển thị khi UPCOMING hoặc READY
         const canCancelOnCard = (session.status === 'UPCOMING' || session.status === 'READY');
 
         return `
@@ -1186,7 +1198,6 @@
               </span>
             </div>
 
-            <!-- Financial Details: Court, Shuttle, Service, Grand Total -->
             <div class="grid grid-cols-4 gap-1.5 bg-slate-50/80 p-2.5 rounded-xl border border-slate-100 text-xs">
               <div class="flex flex-col">
                 <span class="text-[10px] text-slate-400 font-medium">Tiền sân:</span>
@@ -1206,10 +1217,9 @@
               </div>
             </div>
 
-            <!-- Member payment status summary and actions -->
             <div class="pt-2 border-t border-slate-100 flex justify-between items-center text-xs">
               <div class="flex items-center gap-1.5 text-slate-600 font-semibold">
-                <span class="px-2 py-0.5 rounded-md ${paidCount === totalMembers && totalMembers > 0 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-700'} text-[11px] font-bold">
+                <span class="px-2.5 py-1 rounded-md ${paidCount === totalMembers && totalMembers > 0 ? 'bg-emerald-100/90 text-emerald-800 border border-emerald-200/80' : 'bg-amber-100/90 text-amber-800 border border-amber-200/80'} text-[11px] font-bold transition-colors">
                   <span class="${paidCount > 0 ? 'text-brand-600' : ''}">${paidCount}</span>/${totalMembers} đã trả
                 </span>
               </div>
@@ -1236,19 +1246,21 @@
       const q = document.getElementById('bookingSearchInput')?.value || '';
       renderPlaySessionsList(q);
     }
-    // ==========================================
-    // MODAL: CHI TIẾT PHIÊN ĐÁNH CẦU
-    // ==========================================
+
     function openPlaySessionModal(sessionId) {
       selectedSessionDetailId = sessionId;
       const session = playSessionsData.find(s => s.id === sessionId);
       if (!session) return;
 
+      if (!session.courtRate) {
+        const court = courtsData.find(c => c.id === session.courtId);
+        session.courtRate = court ? court.pricePerHour : 120000;
+      }
+
       const isReadOnly = (session.status === 'COMPLETED' || session.status === 'CANCELLED');
 
       const modal = document.getElementById('playSessionModal');
       const statusBadge = document.getElementById('sessionModalStatusBadge');
-      const courtName = document.getElementById('sessionModalCourtName');
       const dateElem = document.getElementById('sessionModalDate');
       const timeElem = document.getElementById('sessionModalTime');
       const membersCount = document.getElementById('sessionModalMembersCount');
@@ -1258,8 +1270,6 @@
       const courtFee = document.getElementById('sessionModalCourtFee');
       const shuttleFee = document.getElementById('sessionModalShuttleFee');
       const serviceFeeInput = document.getElementById('sessionModalServiceFeeInput');
-
-      if (courtName) courtName.textContent = getCourtName(session.courtId);
 
       const dateStr = formatDateDisplay(session.startTime);
       if (dateElem) {
@@ -1298,31 +1308,29 @@
           : "w-full bg-white text-slate-800 font-extrabold text-right pl-1.5 pr-4 py-0.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-brand-500 shadow-inner text-xs";
       }
 
-      // Total shuttles text
+      renderModalCourtConfigList(session, isReadOnly);
+
       const totalShuttlesCount = session.shuttlesUsed.reduce((sum, item) => sum + item.quantity, 0);
       const totalShuttlesBadge = document.getElementById('sessionModalTotalShuttlesBadge');
       if (totalShuttlesBadge) totalShuttlesBadge.textContent = `${totalShuttlesCount} quả`;
 
-      // Paid members counter
       const totalMembersCount = session.members.length;
       const paidMembersCount = session.members.filter(m => m.isPaid).length;
       const paidBadge = document.getElementById('sessionModalPaidMembersBadge');
       if (paidBadge) {
         paidBadge.textContent = `${paidMembersCount}/${totalMembersCount} đã trả`;
         if (paidMembersCount === totalMembersCount && totalMembersCount > 0) {
-          paidBadge.className = "text-[10px] font-bold px-2 py-0.5 rounded-md border bg-emerald-100/90 text-emerald-800 border-emerald-200/80 transition-colors";
+          paidBadge.className = "text-[10px] font-bold px-2.5 py-0.5 rounded-md border bg-emerald-100/90 text-emerald-800 border-emerald-200/80 transition-colors";
         } else {
-          paidBadge.className = "text-[10px] font-bold px-2 py-0.5 rounded-md border bg-amber-100/90 text-amber-800 border-amber-200/80 transition-colors";
+          paidBadge.className = "text-[10px] font-bold px-2.5 py-0.5 rounded-md border bg-amber-100/90 text-amber-800 border-amber-200/80 transition-colors";
         }
       }
 
-      // Hide or show Add buttons
       const addShuttleBtn = document.getElementById('sessionModalAddShuttleBtn');
       const addMemberBtn = document.getElementById('sessionModalAddMemberBtn');
       if (addShuttleBtn) addShuttleBtn.style.display = isReadOnly ? 'none' : 'flex';
       if (addMemberBtn) addMemberBtn.style.display = isReadOnly ? 'none' : 'inline-block';
 
-      // Close forms if open
       const shuttleForm = document.getElementById('addShuttleInlineForm');
       const memberForm = document.getElementById('addMemberInlineForm');
       if (shuttleForm) shuttleForm.classList.add('hidden');
@@ -1331,7 +1339,6 @@
       renderModalShuttleList(session, isReadOnly);
       renderModalMemberList(session, isReadOnly);
 
-      // Footer logic: Hủy button only for UPCOMING or READY
       const cancelBtn = document.getElementById('sessionModalCancelBtn');
       if (cancelBtn) {
         if (session.status === 'UPCOMING' || session.status === 'READY') {
@@ -1372,6 +1379,41 @@
       if (modal) modal.classList.remove('hidden');
     }
 
+    function renderModalCourtConfigList(session, isReadOnly) {
+      const container = document.getElementById('sessionModalCourtConfigList');
+      if (!container) return;
+
+      const courtName = getCourtName(session.courtId);
+      const rate = session.courtRate || 140000;
+
+      container.innerHTML = `
+        <div class="flex justify-between items-center bg-white p-2 rounded-xl border border-slate-200/80 gap-2">
+          <div class="min-w-0 flex-1">
+            <span class="font-extrabold text-slate-900 text-xs block truncate">${courtName}</span>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            ${isReadOnly ? `
+              <span class="text-[11px] font-bold text-slate-700">${rate.toLocaleString('vi-VN')}đ/h</span>
+            ` : `
+              <div class="relative flex items-center w-28">
+                <input 
+                  type="text" 
+                  inputmode="numeric" 
+                  value="${rate.toLocaleString('vi-VN')}" 
+                  onfocus="this.select()"
+                  oninput="handleCourtRateInputLive(this)"
+                  onchange="handleUpdateCourtRate(this.value)"
+                  onkeydown="if(event.key === 'Enter') this.blur()"
+                  class="w-full bg-white text-slate-800 font-extrabold text-right pl-1.5 pr-8 py-0.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-brand-500 shadow-inner text-xs transition"
+                >
+                <span class="absolute right-1.5 text-[10px] font-bold text-slate-400 pointer-events-none select-none">đ/h</span>
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
     function closePlaySessionModal() {
       const modal = document.getElementById('playSessionModal');
       if (modal) modal.classList.add('hidden');
@@ -1385,6 +1427,7 @@
         closePlaySessionModal();
       }
     }
+
     function showCancelSessionConfirm() {
       const defaultFooter = document.getElementById('sessionModalActionsFooter');
       const confirmView = document.getElementById('sessionCancelConfirmView');
@@ -1428,9 +1471,7 @@
       const session = playSessionsData.find(s => s.id === selectedSessionDetailId);
       if (!session) return;
 
-      if (session.status === 'COMPLETED' || session.status === 'CANCELLED') {
-        return;
-      }
+      if (session.status === 'COMPLETED' || session.status === 'CANCELLED') return;
 
       if (session.status === 'UPCOMING' || session.status === 'READY') {
         session.status = 'IN_PROGRESS';
@@ -1446,6 +1487,32 @@
 
       openPlaySessionModal(session.id);
       renderPlaySessionsList();
+    }
+
+    function handleCourtRateInputLive(input) {
+      const raw = input.value.replace(/[^\d]/g, '');
+      input.value = raw ? parseInt(raw, 10).toLocaleString('vi-VN') : '';
+      markSessionDetailDirty();
+    }
+
+    function handleUpdateCourtRate(rawVal) {
+      if (!selectedSessionDetailId) return;
+      const session = playSessionsData.find(s => s.id === selectedSessionDetailId);
+      if (!session || session.status === 'COMPLETED' || session.status === 'CANCELLED') return;
+
+      const cleanRate = parseInt((rawVal || '').replace(/[^\d]/g, ''), 10) || 0;
+      session.courtRate = cleanRate;
+      const [sH, sM] = new Date(session.startTime).toTimeString().substring(0,5).split(':').map(Number);
+      const [eH, eM] = new Date(session.endTime).toTimeString().substring(0,5).split(':').map(Number);
+      let durationHours = (eH + eM / 60) - (sH + sM / 60);
+      if (durationHours <= 0) durationHours = 2;
+      session.totalCourtFee = Math.round(cleanRate * durationHours);
+
+      recalculateSessionTotals(session);
+      openPlaySessionModal(session.id);
+      renderPlaySessionsList();
+      markSessionDetailDirty();
+      showToast('Đã cập nhật giá sân / giờ!');
     }
 
     function handleServiceFeeInputLive(input) {
@@ -1495,10 +1562,10 @@
       }
 
       container.innerHTML = session.shuttlesUsed.map((item, idx) => `
-        <div class="flex justify-between items-center p-1.5 bg-white rounded-lg border border-slate-200/80">
-          <div>
-            <span class="font-bold text-slate-800 block text-xs">${item.name}</span>
-            <div class="flex items-center gap-1.5 mt-0.5">
+        <div class="flex justify-between items-center p-1.5 bg-white rounded-lg border border-slate-200/80 gap-2">
+          <div class="min-w-0 flex-1">
+            <span class="font-bold text-slate-800 block text-xs truncate">${item.name}</span>
+            <div class="flex items-center gap-1.5 mt-1 flex-wrap">
               ${isReadOnly ? `
                 <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-xs border border-slate-200">${item.quantity} quả</span>
               ` : `
@@ -1516,10 +1583,27 @@
                   <button onclick="changeShuttleQtyInSession(${idx}, 1)" class="w-5 h-5 flex items-center justify-center text-slate-500 hover:text-slate-800 font-bold active:scale-90">+</button>
                 </div>
               `}
-              <span class="text-[10px] text-slate-500 font-medium">× ${item.pricePerPiece.toLocaleString('vi-VN')}đ</span>
+              <span class="text-[10px] text-slate-400">×</span>
+              ${isReadOnly ? `
+                <span class="text-[10px] text-slate-600 font-semibold">${item.pricePerPiece.toLocaleString('vi-VN')}đ</span>
+              ` : `
+                <div class="relative flex items-center w-28">
+                  <input 
+                    type="text" 
+                    inputmode="numeric"
+                    value="${item.pricePerPiece.toLocaleString('vi-VN')}" 
+                    onfocus="this.select()" 
+                    oninput="handleShuttleUnitPriceLive(this, ${idx})"
+                    onchange="setShuttleUnitPrice(${idx}, this.value)"
+                    onkeydown="if(event.key === 'Enter') this.blur()"
+                    class="w-full bg-white text-slate-800 font-extrabold text-right pl-1.5 pr-8 py-0.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-brand-500 shadow-inner text-xs transition"
+                  >
+                  <span class="absolute right-1.5 text-[10px] font-bold text-slate-400 pointer-events-none select-none">đ</span>
+                </div>
+              `}
             </div>
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2 shrink-0">
             <span class="font-extrabold text-xs text-brand-700">${item.totalPrice.toLocaleString('vi-VN')}đ</span>
             ${!isReadOnly ? `
               <button onclick="removeShuttleFromSession(${idx})" class="w-6 h-6 rounded-md hover:bg-rose-50 text-slate-400 hover:text-rose-600 flex items-center justify-center transition" title="Xóa loại cầu">
@@ -1530,6 +1614,29 @@
         </div>
       `).join('');
     }
+
+    function handleShuttleUnitPriceLive(input, idx) {
+      const raw = input.value.replace(/[^\d]/g, '');
+      input.value = raw ? parseInt(raw, 10).toLocaleString('vi-VN') : '0';
+      markSessionDetailDirty();
+    }
+
+    function setShuttleUnitPrice(idx, rawVal) {
+      if (!selectedSessionDetailId) return;
+      const session = playSessionsData.find(s => s.id === selectedSessionDetailId);
+      if (!session || session.status === 'COMPLETED' || session.status === 'CANCELLED' || !session.shuttlesUsed[idx]) return;
+
+      const price = parseInt((rawVal || '').replace(/[^\d]/g, ''), 10) || 0;
+      session.shuttlesUsed[idx].pricePerPiece = price;
+      session.shuttlesUsed[idx].totalPrice = session.shuttlesUsed[idx].quantity * price;
+
+      recalculateSessionTotals(session);
+      openPlaySessionModal(session.id);
+      renderPlaySessionsList();
+      markSessionDetailDirty();
+      showToast('Đã cập nhật đơn giá cầu!');
+    }
+
     function changeShuttleQtyInSession(idx, delta) {
       if (!selectedSessionDetailId) return;
       const session = playSessionsData.find(s => s.id === selectedSessionDetailId);
@@ -1687,13 +1794,13 @@
           <div class="flex items-center gap-2 shrink-0">
             <span class="font-bold text-xs text-slate-800">${member.amount.toLocaleString('vi-VN')}đ</span>
             ${isReadOnly ? `
-              <span class="px-2 py-1 rounded-md text-[10px] font-bold ${member.isPaid ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}">
+              <span class="px-2.5 py-1 rounded-md text-[10px] font-bold ${member.isPaid ? 'bg-emerald-100/90 text-emerald-800 border border-emerald-200/80' : 'bg-amber-100/90 text-amber-800 border border-amber-200/80'}">
                 ${member.isPaid ? 'Đã trả' : 'Chưa trả'}
               </span>
             ` : `
               <button 
                 onclick="toggleMemberPaidStatus(${idx})" 
-                class="px-2 py-1 rounded-md text-[10px] font-bold transition active:scale-95 ${member.isPaid ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}"
+                class="px-2.5 py-1 rounded-md text-[10px] font-bold transition active:scale-95 ${member.isPaid ? 'bg-emerald-100/90 text-emerald-800 border border-emerald-200/80' : 'bg-amber-100/90 text-amber-800 border border-amber-200/80'}"
               >
                 ${member.isPaid ? 'Đã trả' : 'Chưa trả'}
               </button>
@@ -1805,9 +1912,7 @@
       markSessionDetailDirty();
       showToast(`Đã thêm "${name}" vào phiên!`);
     }
-    // ==========================================
-    // CREATE NEW PLAY SESSION MODAL
-    // ==========================================
+
     let newSessionSelectedMembers = [];
 
     function openNewPlaySessionModal() {
@@ -1952,7 +2057,8 @@
       const [eH, eM] = endTimeVal.split(':').map(Number);
       let durationHours = (eH + eM / 60) - (sH + sM / 60);
       if (durationHours <= 0) durationHours = 2;
-      const courtFee = Math.round(court.pricePerHour * durationHours);
+      const courtRate = court.pricePerHour;
+      const courtFee = Math.round(courtRate * durationHours);
 
       const sessionMembers = newSessionSelectedMembers.map(m => ({
         id: Date.now() + Math.random(),
@@ -1972,6 +2078,7 @@
         courtId: court.id,
         startTime: `${dateVal}T${startTimeVal}:00`,
         endTime: `${dateVal}T${endTimeVal}:00`,
+        courtRate: courtRate,
         totalCourtFee: courtFee,
         totalShuttlecockFee: 0,
         totalServiceFee: 0,
@@ -1987,9 +2094,7 @@
       closeNewSessionModal();
       showToast('Đã tạo phiên đánh mới thành công!');
     }
-    // ==========================================
-    // MODAL CONTROLLERS: MEMBERS (DIRECT EDIT + DIRTY SAVE)
-    // ==========================================
+
     let currentEditingMemberId = null;
     let originalMemberName = "";
 
@@ -2114,9 +2219,7 @@
       const input = document.getElementById('memberNameInput');
       const notice = document.getElementById('deleteMemberNameNotice');
 
-      if (notice && input) {
-        notice.textContent = `Bạn có chắc muốn xóa "${input.value}"?`;
-      }
+      if (notice && input) notice.textContent = `Bạn có chắc muốn xóa "${input.value}"?`;
       if (defaultActions) defaultActions.classList.add('hidden');
       if (deleteConfirm) deleteConfirm.classList.remove('hidden');
     }
@@ -2154,9 +2257,6 @@
       }
     }
 
-    // ==========================================
-    // MODAL CONTROLLERS: COURT (DIRECT EDIT + DIRTY SAVE)
-    // ==========================================
     let currentEditingCourtId = null;
     let originalCourtData = { name: "", price: 0 };
 
@@ -2348,9 +2448,6 @@
       }
     }
 
-    // ==========================================
-    // MODAL CONTROLLERS: SHUTTLE (DIRECT EDIT + DIRTY SAVE)
-    // ==========================================
     let currentEditingShuttleId = null;
     let originalShuttleData = { name: "", sellPrice: 0 };
 
@@ -2579,7 +2676,7 @@
         closeShuttleModal();
       }
     }
-    // Modal controllers for Receipt
+
     function openNewReceiptModal() {
       const modal = document.getElementById('receiptModal');
       const select = document.getElementById('receiptShuttleSelect');
@@ -2670,9 +2767,6 @@
       showToast('Đã lưu phiếu nhập cầu!');
     }
 
-    // ==========================================
-    // SCREENS 2, 3, 4: CẦU, SÂN, THÀNH VIÊN RENDERERS
-    // ==========================================
     function renderMembersList() {
       const container = document.getElementById('memberListContainer');
       const count = document.getElementById('memberCountText');
@@ -2810,9 +2904,7 @@
         `;
       }).join('');
     }
-    // ==========================================
-    // NAVIGATION & TAB SWITCHING
-    // ==========================================
+
     function switchTab(tabId) {
       currentActiveTab = tabId;
 
@@ -2911,7 +3003,6 @@
       updateHeaderAddButton('shuttlecock');
     }
 
-    // Filter Helpers for Screens 2, 3, 4
     function filterMembers() {
       const q = (document.getElementById('memberSearchInput')?.value || '').toLowerCase().trim();
       const cards = document.querySelectorAll('.member-card');
@@ -2980,7 +3071,6 @@
       if (count) count.textContent = `${visible} phiếu`;
     }
 
-    // Custom Toast Notification (Never use alert)
     let toastTimer;
     function showToast(msg) {
       const toast = document.getElementById('toastMessage');
@@ -2998,7 +3088,6 @@
       }, 2600);
     }
 
-    // Real-time Clock and Date
     function updateClockAndDate() {
       const now = new Date();
       const h = String(now.getHours()).padStart(2, '0');
@@ -3013,7 +3102,6 @@
       }
     }
 
-    // Initialization
     window.addEventListener('DOMContentLoaded', () => {
       updateClockAndDate();
       renderPlaySessionsList();
