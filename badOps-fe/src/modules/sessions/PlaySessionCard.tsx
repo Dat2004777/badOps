@@ -125,7 +125,7 @@ export const PlaySessionCard: React.FC<PlaySessionCardProps> = ({ session }) => 
               Hủy
             </button>
           )}
-          <span className="text-[11px] text-brand-600 font-bold hover:underline flex items-center gap-0.5">
+          <span className="text-[11px] text-brand-600 font-bold flex items-center gap-0.5">
             Chi tiết <ChevronRight className="w-3 h-3" />
           </span>
         </div>

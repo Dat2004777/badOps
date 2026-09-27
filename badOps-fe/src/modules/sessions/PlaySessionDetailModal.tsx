@@ -217,7 +217,7 @@ export const PlaySessionDetailModal: React.FC = () => {
               value={note}
               disabled={isReadOnly}
               onChange={(e) => handleNoteChange(e.target.value)}
-              placeholder="Thêm ghi chú phiên..."
+              placeholder="Thêm ghi chú"
               className={
                 isReadOnly
                   ? 'w-full text-[11px] text-slate-500 bg-slate-100 border border-slate-200 rounded-lg px-2 py-1 cursor-not-allowed italic font-medium'
@@ -567,7 +567,7 @@ export const PlaySessionDetailModal: React.FC = () => {
                       <input
                         type="text"
                         defaultValue={member.note || ''}
-                        placeholder="Thêm ghi chú (vd: đi muộn, bao nước...)"
+                        placeholder="Thêm ghi chú"
                         onBlur={(e) => updateMemberNoteInSession(session.id, idx, e.target.value)}
                         className="w-full text-[10px] text-slate-500 bg-transparent border-b border-transparent hover:border-slate-200 focus:border-brand-500 focus:bg-white focus:outline-none px-0.5 py-0.5 mt-0.5 placeholder:italic"
                       />

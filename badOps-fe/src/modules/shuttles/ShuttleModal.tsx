@@ -158,7 +158,7 @@ export const ShuttleModal: React.FC = () => {
                     Bán ra / quả <span className="text-rose-500">*</span>
                   </label>
                   <span className="text-[9px] text-teal-700 font-semibold bg-teal-50 px-1 py-0.5 rounded">
-                    Sửa
+                    Có thể sửa
                   </span>
                 </div>
                 <input
