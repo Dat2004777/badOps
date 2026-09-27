@@ -9,10 +9,11 @@ export const ShuttlecockView: React.FC = () => {
   const { shuttles, shuttleSubTab, setShuttleSubTab } = useBadOps();
 
   const totalShuttles = shuttles.reduce((sum, s) => sum + (s.remainingQuantity || 0), 0);
-  const estimatedTubes = Math.round(totalShuttles / 12);
+  const estimatedTubes = (totalShuttles / 12).toFixed(1).replace('.0', '');
   const averagePerSession = 4;
   const estimatedSessions = Math.floor(totalShuttles / averagePerSession);
-  const percentage = Math.min(100, Math.round((totalShuttles / 30) * 100));
+  const TARGET_STOCK = 48; // Ngưỡng kho tiêu chuẩn 48 quả (4 ống), ngưỡng cảnh báo là 24 quả (50%)
+  const percentage = Math.min(100, Math.round((totalShuttles / TARGET_STOCK) * 100));
 
   return (
     <section className="space-y-4">
@@ -32,17 +33,21 @@ export const ShuttlecockView: React.FC = () => {
           </div>
         </div>
 
+        {/* Progress Bar */}
         <div className="w-full bg-white/20 h-2 rounded-full mt-3 overflow-hidden">
           <div
-            className="bg-brand-400 h-full rounded-full transition-all duration-500"
+            className={cn(
+              "h-full rounded-full transition-all duration-500",
+              totalShuttles <= 24 ? "bg-amber-400" : "bg-emerald-400"
+            )}
             style={{ width: `${percentage}%` }}
           />
         </div>
 
-        <div className="flex justify-between text-[11px] text-emerald-200 mt-1.5 font-medium">
+        {/* <div className="flex justify-between text-[11px] text-emerald-200 mt-1.5 font-medium">
           <span>Tiêu hao trung bình: {averagePerSession} quả/buổi</span>
           <span>Ước tính đủ: {estimatedSessions} buổi</span>
-        </div>
+        </div> */}
       </div>
 
       {/* Sub-tabs Switcher */}

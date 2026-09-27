@@ -4,12 +4,7 @@ export const INITIAL_COURTS: Court[] = [];
 
 export const INITIAL_MEMBERS: Member[] = [];
 
-export const INITIAL_SHUTTLES: Shuttle[] = [
-  { id: 1, shuttleName: "Yonex Aerosensa 50", remainingQuantity: 6, piecesPerTube: 12, pieceCostPrice: 24000, pieceSellPrice: 28000 },
-  { id: 2, shuttleName: "Vina Star Đỏ", remainingQuantity: 8, piecesPerTube: 12, pieceCostPrice: 20000, pieceSellPrice: 23000 },
-  { id: 3, shuttleName: "Ba Sao PRO", remainingQuantity: 4, piecesPerTube: 12, pieceCostPrice: 18000, pieceSellPrice: 21000 },
-  { id: 4, shuttleName: "Hải Yến Bạc", remainingQuantity: 0, piecesPerTube: 12, pieceCostPrice: 0, pieceSellPrice: 22000 },
-];
+export const INITIAL_SHUTTLES: Shuttle[] = [];
 
 export const INITIAL_RECEIPTS: ShuttleReceipt[] = [
   { id: 1, shuttleId: 1, shuttleName: "Yonex Aerosensa 50", tubeQuantity: 4, tubePrice: 288000, pieceCost: 24000, totalAmount: 1152000, importDate: "25/09/2026" },

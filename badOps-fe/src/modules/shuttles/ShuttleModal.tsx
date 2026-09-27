@@ -22,16 +22,19 @@ export const ShuttleModal: React.FC = () => {
   const [name, setName] = useState('');
   const [sellPriceStr, setSellPriceStr] = useState('');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (isNew) {
       setName('');
-      setSellPriceStr('22.000');
+      setSellPriceStr('25.000');
       setShowDeleteConfirm(false);
+      setIsSubmitting(false);
     } else if (shuttle) {
       setName(shuttle.shuttleName);
       setSellPriceStr(shuttle.pieceSellPrice.toLocaleString('vi-VN'));
       setShowDeleteConfirm(false);
+      setIsSubmitting(false);
     }
   }, [editingShuttleId, shuttle, isNew]);
 
@@ -50,18 +53,28 @@ export const ShuttleModal: React.FC = () => {
     setSellPriceStr(raw ? parseInt(raw, 10).toLocaleString('vi-VN') : '');
   };
 
-  const handleSave = () => {
-    if (!name.trim() || sellPriceNum <= 0) return;
-    if (isNew) {
-      createShuttle(name.trim(), sellPriceNum);
-    } else if (typeof editingShuttleId === 'number') {
-      updateShuttle(editingShuttleId, name.trim(), sellPriceNum);
+  const handleSave = async () => {
+    if (!name.trim() || sellPriceNum <= 0 || isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      if (isNew) {
+        await createShuttle(name.trim(), sellPriceNum);
+      } else if (typeof editingShuttleId === 'number') {
+        await updateShuttle(editingShuttleId, name.trim(), sellPriceNum, shuttle?.status || 'IN_USE');
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  const handleDelete = () => {
-    if (typeof editingShuttleId === 'number') {
-      deleteShuttle(editingShuttleId);
+  const handleDelete = async () => {
+    if (typeof editingShuttleId === 'number' && !isSubmitting) {
+      setIsSubmitting(true);
+      try {
+        await deleteShuttle(editingShuttleId);
+      } finally {
+        setIsSubmitting(false);
+      }
     }
   };
 
@@ -215,15 +228,15 @@ export const ShuttleModal: React.FC = () => {
 
             <Button
               onClick={handleSave}
-              disabled={!isDirty}
+              disabled={!isDirty || isSubmitting}
               className={`w-full py-2.5 text-xs flex items-center justify-center gap-1.5 ${
-                isDirty
+                isDirty && !isSubmitting
                   ? 'bg-brand-600 hover:bg-brand-700 text-white shadow-md shadow-brand-500/25'
                   : 'bg-slate-200 text-slate-400 cursor-not-allowed'
               }`}
             >
               <Save className="w-3.5 h-3.5" />
-              <span>Lưu</span>
+              <span>{isSubmitting ? 'Đang lưu...' : 'Lưu'}</span>
             </Button>
           </div>
         ) : (
@@ -244,6 +257,7 @@ export const ShuttleModal: React.FC = () => {
                 variant="outline"
                 size="sm"
                 onClick={() => setShowDeleteConfirm(false)}
+                disabled={isSubmitting}
                 className="py-1.5"
               >
                 Hủy
@@ -252,9 +266,10 @@ export const ShuttleModal: React.FC = () => {
                 variant="destructiveSolid"
                 size="sm"
                 onClick={handleDelete}
+                disabled={isSubmitting}
                 className="py-1.5"
               >
-                Xác nhận xóa
+                {isSubmitting ? 'Đang xóa...' : 'Xác nhận xóa'}
               </Button>
             </div>
           </div>

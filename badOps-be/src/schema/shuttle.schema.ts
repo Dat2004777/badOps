@@ -4,12 +4,13 @@ export const ShuttleStatusEnum = z.enum(["IN_USE", "STOPPED"]);
 
 export const CreateShuttleSchema = z.object({
   shuttleName: z.string().trim().min(1, "Tên loại cầu không được để trống"),
+  pieceSellPrice: z.number().int().nonnegative("Giá bán 1 quả phải >= 0").optional().nullable(),
 });
 
 export const UpdateShuttleSchema = z.object({
   shuttleName: z.string().trim().min(1, "Tên loại cầu không được để trống"),
-  pieceSellPrice: z.number().int().nonnegative("Giá bán 1 quả phải >= 0").nullable(),
-  status: ShuttleStatusEnum,
+  pieceSellPrice: z.number().int().nonnegative("Giá bán 1 quả phải >= 0").optional().nullable(),
+  status: ShuttleStatusEnum.optional().default("IN_USE"),
 });
 
 export type ShuttleStatus = z.infer<typeof ShuttleStatusEnum>;

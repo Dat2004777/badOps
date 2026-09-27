@@ -12,11 +12,11 @@ import {
 import {
   INITIAL_RECEIPTS,
   INITIAL_SESSIONS,
-  INITIAL_SHUTTLES,
 } from '@/utils/initialData';
 import { ToastType } from '@/components/ui/toast';
 import { memberApi } from '@/services/memberApi';
 import { courtApi } from '@/services/courtApi';
+import { shuttleApi } from '@/services/shuttleApi';
 
 interface ToastState {
   message: string | null;
@@ -104,9 +104,11 @@ interface BadOpsContextType {
   isLoadingCourts: boolean;
 
   // Shuttles Actions
-  createShuttle: (shuttleName: string, sellPrice: number) => void;
-  updateShuttle: (id: number, shuttleName: string, sellPrice: number) => void;
-  deleteShuttle: (id: number) => void;
+  createShuttle: (shuttleName: string, sellPrice: number) => Promise<void>;
+  updateShuttle: (id: number, shuttleName: string, sellPrice: number, status?: string) => Promise<void>;
+  deleteShuttle: (id: number) => Promise<void>;
+  refreshShuttles: () => Promise<void>;
+  isLoadingShuttles: boolean;
 
   // Receipts Actions
   createReceipt: (data: {
@@ -216,7 +218,8 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [isLoadingCourts, setIsLoadingCourts] = useState(false);
   const [members, setMembers] = useState<Member[]>([]);
   const [isLoadingMembers, setIsLoadingMembers] = useState(false);
-  const [shuttles, setShuttles] = useState<Shuttle[]>(() => loadFromStorage('shuttles', INITIAL_SHUTTLES));
+  const [shuttles, setShuttles] = useState<Shuttle[]>([]);
+  const [isLoadingShuttles, setIsLoadingShuttles] = useState(false);
   const [receipts, setReceipts] = useState<ShuttleReceipt[]>(() => loadFromStorage('receipts', INITIAL_RECEIPTS));
   const [sessions, setSessions] = useState<PlaySession[]>(() => loadFromStorage('sessions', INITIAL_SESSIONS));
 
@@ -262,17 +265,30 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   };
 
+  const refreshShuttles = async () => {
+    try {
+      setIsLoadingShuttles(true);
+      const data = await shuttleApi.getAll();
+      setShuttles(data);
+    } catch (err: any) {
+      console.error('Lỗi tải danh sách cầu từ BE:', err);
+    } finally {
+      setIsLoadingShuttles(false);
+    }
+  };
+
   useEffect(() => {
     try {
       localStorage.removeItem(STORAGE_PREFIX + 'members');
       localStorage.removeItem(STORAGE_PREFIX + 'courts');
+      localStorage.removeItem(STORAGE_PREFIX + 'shuttles');
     } catch {}
     refreshMembers();
     refreshCourts();
+    refreshShuttles();
   }, []);
 
   // Sync to storage
-  useEffect(() => saveToStorage('shuttles', shuttles), [shuttles]);
   useEffect(() => saveToStorage('receipts', receipts), [receipts]);
   useEffect(() => saveToStorage('sessions', sessions), [sessions]);
 
@@ -858,41 +874,51 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   // --- SHUTTLES ---
-  const createShuttle = (shuttleName: string, sellPrice: number) => {
-    const newShuttle: Shuttle = {
-      id: Date.now(),
-      shuttleName: shuttleName.trim(),
-      remainingQuantity: 0,
-      piecesPerTube: 12,
-      pieceCostPrice: 0,
-      pieceSellPrice: sellPrice > 0 ? sellPrice : 22000,
-      status: 'IN_USE',
-    };
-    setShuttles((prev) => [...prev, newShuttle]);
-    setEditingShuttleId(null);
-    showToast(`Đã thêm loại cầu "${shuttleName}"!`);
+  const createShuttle = async (shuttleName: string, sellPrice: number) => {
+    const trimmed = shuttleName.trim();
+    if (!trimmed || sellPrice <= 0) return;
+    try {
+      const newShuttle = await shuttleApi.create(trimmed, sellPrice);
+      setShuttles((prev) => [newShuttle, ...prev.filter((s) => s.id !== newShuttle.id)]);
+      setEditingShuttleId(null);
+      showToast(`Đã thêm loại cầu "${newShuttle.shuttleName}"!`);
+    } catch (err: any) {
+      console.error('Error creating shuttle:', err);
+      showToast(err.message || 'Lỗi khi tạo loại cầu!', 'error');
+    }
   };
 
-  const updateShuttle = (id: number, shuttleName: string, sellPrice: number) => {
-    setShuttles((prev) =>
-      prev.map((s) =>
-        s.id === id
-          ? {
-              ...s,
-              shuttleName: shuttleName.trim(),
-              pieceSellPrice: sellPrice > 0 ? sellPrice : s.pieceSellPrice,
-            }
-          : s
-      )
-    );
-    setEditingShuttleId(null);
-    showToast(`Đã cập nhật loại cầu "${shuttleName}"!`);
+  const updateShuttle = async (
+    id: number,
+    shuttleName: string,
+    sellPrice: number,
+    status: string = 'IN_USE'
+  ) => {
+    const trimmed = shuttleName.trim();
+    if (!trimmed || sellPrice <= 0) return;
+    try {
+      const updated = await shuttleApi.update(id, trimmed, sellPrice, status);
+      setShuttles((prev) =>
+        prev.map((s) => (s.id === id ? { ...s, ...updated } : s))
+      );
+      setEditingShuttleId(null);
+      showToast(`Đã cập nhật loại cầu "${updated.shuttleName}"!`);
+    } catch (err: any) {
+      console.error('Error updating shuttle:', err);
+      showToast(err.message || 'Lỗi khi cập nhật loại cầu!', 'error');
+    }
   };
 
-  const deleteShuttle = (id: number) => {
-    setShuttles((prev) => prev.filter((s) => s.id !== id));
-    setEditingShuttleId(null);
-    showToast('Đã xóa loại cầu!');
+  const deleteShuttle = async (id: number) => {
+    try {
+      await shuttleApi.delete(id);
+      setShuttles((prev) => prev.filter((s) => s.id !== id));
+      setEditingShuttleId(null);
+      showToast('Đã xóa loại cầu!');
+    } catch (err: any) {
+      console.error('Error deleting shuttle:', err);
+      showToast(err.message || 'Lỗi khi xóa loại cầu!', 'error');
+    }
   };
 
   // --- RECEIPTS ---
@@ -1007,6 +1033,8 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         createShuttle,
         updateShuttle,
         deleteShuttle,
+        refreshShuttles,
+        isLoadingShuttles,
         createReceipt,
         getCourtName,
         getSessionCourtsDisplay,

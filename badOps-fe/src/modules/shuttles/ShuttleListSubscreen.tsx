@@ -1,32 +1,45 @@
 import React, { useState } from 'react';
-import { AlertTriangle, Feather } from 'lucide-react';
+import { AlertTriangle, Feather, Trash2, Loader2 } from 'lucide-react';
 import { useBadOps } from '@/context/BadOpsContext';
 import { SearchInput } from '@/components/common/SearchInput';
+import { Dialog } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
 
 export const ShuttleListSubscreen: React.FC = () => {
-  const { shuttles, openShuttleModal } = useBadOps();
+  const { shuttles, openShuttleModal, deleteShuttle, isLoadingShuttles } = useBadOps();
   const [searchTerm, setSearchTerm] = useState('');
+  const [deletingShuttle, setDeletingShuttle] = useState<{ id: number; name: string } | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
-  const lowStockShuttles = shuttles.filter((s) => s.remainingQuantity <= 4);
+  // Ngưỡng cảnh báo: 24 quả
+  const lowStockShuttles = shuttles.filter((s) => s.remainingQuantity <= 24);
 
   const filteredShuttles = shuttles.filter((s) =>
     s.shuttleName.toLowerCase().includes(searchTerm.toLowerCase().trim())
   );
+
+  const handleConfirmDelete = async () => {
+    if (!deletingShuttle || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await deleteShuttle(deletingShuttle.id);
+      setDeletingShuttle(null);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
       {lowStockShuttles.length > 0 && (
         <div className="bg-gradient-to-r from-amber-50 via-orange-50 to-amber-50 border border-amber-200/90 rounded-2xl p-3.5 shadow-sm space-y-2.5 transition-all">
           <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-xl bg-amber-500 text-white flex items-center justify-center text-xs shrink-0 shadow-sm shadow-amber-500/30">
-              <AlertTriangle className="w-4 h-4" />
-            </div>
             <div>
               <h4 className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
                 Cảnh Báo Tồn Kho Cầu
               </h4>
               <p className="text-[11px] text-amber-800/90 font-medium">
-                Có {lowStockShuttles.length} loại cầu đang ở mức báo động
+                Có {lowStockShuttles.length} loại cầu đang ở mức báo động (≤ 24 quả)
               </p>
             </div>
           </div>
@@ -47,21 +60,80 @@ export const ShuttleListSubscreen: React.FC = () => {
                   />
                   {s.shuttleName}
                 </span>
-                <span
-                  className={`font-bold ${
-                    s.remainingQuantity === 0
-                      ? 'text-rose-600 bg-rose-50'
-                      : 'text-amber-700 bg-amber-100/90'
-                  } px-2 py-0.5 rounded-md text-[11px]`}
-                >
-                  {s.remainingQuantity === 0
-                    ? 'Đã hết'
-                    : `Còn ${s.remainingQuantity} quả`}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`font-bold ${
+                      s.remainingQuantity === 0
+                        ? 'text-rose-600 bg-rose-50 border border-rose-200/60'
+                        : 'text-amber-700 bg-amber-100/90'
+                    } px-2 py-0.5 rounded-md text-[11px]`}
+                  >
+                    {s.remainingQuantity === 0
+                      ? 'Đã hết'
+                      : `Còn ${s.remainingQuantity} quả`}
+                  </span>
+                  {s.remainingQuantity === 0 && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setDeletingShuttle({ id: s.id, name: s.shuttleName });
+                      }}
+                      title="Xóa loại cầu này"
+                      className="p-1 rounded-md text-rose-500 hover:text-rose-700 hover:bg-rose-100 active:scale-90 transition-all flex items-center justify-center"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>
         </div>
+      )}
+
+      {/* Delete Confirmation Modal for Out-of-Stock Shuttle */}
+      {deletingShuttle && (
+        <Dialog
+          isOpen={true}
+          onClose={() => !isDeleting && setDeletingShuttle(null)}
+          maxWidth="sm:max-w-[340px]"
+          className="p-3 bg-white"
+        >
+          <div className="space-y-3 bg-rose-50/90 border border-rose-200 rounded-2xl p-3">
+            <div className="flex items-start gap-2.5 text-rose-700">
+              <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+              <div>
+                <p className="text-xs font-bold text-rose-900 leading-snug">
+                  Xác nhận xóa loại cầu?
+                </p>
+                <p className="text-[11px] text-rose-700/90 mt-0.5 leading-snug">
+                  Bạn có chắc muốn xóa &quot;{deletingShuttle.name}&quot;?
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setDeletingShuttle(null)}
+                disabled={isDeleting}
+                className="py-1.5"
+              >
+                Hủy
+              </Button>
+              <Button
+                variant="destructiveSolid"
+                size="sm"
+                onClick={handleConfirmDelete}
+                disabled={isDeleting}
+                className="py-1.5"
+              >
+                {isDeleting ? 'Đang xóa...' : 'Xác nhận xóa'}
+              </Button>
+            </div>
+          </div>
+        </Dialog>
       )}
 
       <SearchInput
@@ -80,12 +152,22 @@ export const ShuttleListSubscreen: React.FC = () => {
           </span>
         </div>
 
-        {filteredShuttles.length === 0 ? (
+        {isLoadingShuttles && filteredShuttles.length === 0 ? (
+          <div className="text-center py-10 bg-white rounded-2xl border border-slate-200 flex flex-col items-center justify-center">
+            <Loader2 className="w-8 h-8 text-brand-600 animate-spin mb-2" />
+            <p className="text-xs text-slate-500 font-semibold">
+              Đang tải danh sách loại cầu...
+            </p>
+          </div>
+        ) : filteredShuttles.length === 0 ? (
           <div className="text-center py-10 bg-white rounded-2xl border border-slate-200">
             <Feather className="w-8 h-8 text-slate-300 mx-auto mb-2" />
             <p className="text-xs text-slate-500 font-semibold">
-              Không tìm thấy loại cầu phù hợp
+              Chưa có loại cầu nào trong hệ thống
             </p>
+            <p className="text-[11px] text-slate-400 mt-1">
+                Bấm nút <span className="font-bold text-brand-600">+</span> góc phải trên cùng để thêm loại cầu mới
+              </p>
           </div>
         ) : (
           <div className="space-y-2">
