@@ -1,0 +1,60 @@
+import React, { useState } from 'react';
+import { LayoutGrid } from 'lucide-react';
+import { useBadOps } from '@/context/BadOpsContext';
+import { SearchInput } from '@/components/common/SearchInput';
+
+export const CourtsView: React.FC = () => {
+  const { courts, openCourtModal } = useBadOps();
+  const [searchTerm, setSearchTerm] = useState('');
+
+  const filteredCourts = courts.filter((c) =>
+    c.courtName.toLowerCase().includes(searchTerm.toLowerCase().trim())
+  );
+
+  return (
+    <section className="space-y-4">
+      <SearchInput
+        value={searchTerm}
+        onChange={setSearchTerm}
+        placeholder="Tìm kiếm tên sân..."
+      />
+
+      <div className="space-y-2">
+        <div className="flex justify-between items-center mb-1">
+          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            Danh sách sân
+          </h4>
+          <span className="text-[11px] text-slate-400 font-medium">
+            {filteredCourts.length} sân
+          </span>
+        </div>
+
+        {filteredCourts.length === 0 ? (
+          <div className="text-center py-10 bg-white rounded-2xl border border-slate-200">
+            <LayoutGrid className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+            <p className="text-xs text-slate-500 font-semibold">
+              Không tìm thấy sân phù hợp
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {filteredCourts.map((court) => (
+              <div
+                key={court.id}
+                onClick={() => openCourtModal(court.id)}
+                className="cursor-pointer bg-white px-4 py-3 rounded-2xl border border-slate-200 flex items-center justify-between shadow-sm hover:border-brand-400 hover:bg-slate-50/70 active:scale-[0.99] transition"
+              >
+                <span className="text-sm font-semibold text-slate-800">
+                  {court.courtName}
+                </span>
+                <span className="text-xs font-bold text-brand-600 bg-brand-50 px-2.5 py-1 rounded-lg">
+                  {(court.pricePerHour / 1000).toFixed(0)}.000/h
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+};

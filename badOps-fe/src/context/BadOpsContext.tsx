@@ -1,0 +1,826 @@
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import {
+  Court,
+  Member,
+  PlaySession,
+  Shuttle,
+  ShuttleReceipt,
+  MainTabType,
+  ShuttleSubTabType,
+} from '@/types';
+import {
+  INITIAL_COURTS,
+  INITIAL_MEMBERS,
+  INITIAL_RECEIPTS,
+  INITIAL_SESSIONS,
+  INITIAL_SHUTTLES,
+} from '@/utils/initialData';
+import { ToastType } from '@/components/ui/toast';
+
+interface ToastState {
+  message: string | null;
+  type: ToastType;
+  isVisible: boolean;
+}
+
+interface BadOpsContextType {
+  // State
+  courts: Court[];
+  members: Member[];
+  shuttles: Shuttle[];
+  receipts: ShuttleReceipt[];
+  sessions: PlaySession[];
+  activeTab: MainTabType;
+  shuttleSubTab: ShuttleSubTabType;
+  toast: ToastState;
+
+  // Active Modals
+  selectedSessionId: number | null;
+  isNewSessionModalOpen: boolean;
+  editingMemberId: number | 'new' | null;
+  editingCourtId: number | 'new' | null;
+  editingShuttleId: number | 'new' | null;
+  isNewReceiptModalOpen: boolean;
+
+  // Navigation & Toast Actions
+  setActiveTab: (tab: MainTabType) => void;
+  setShuttleSubTab: (subTab: ShuttleSubTabType) => void;
+  showToast: (message: string, type?: ToastType) => void;
+  openHeaderAddAction: () => void;
+
+  // Modal Openers / Closers
+  openSessionDetail: (id: number) => void;
+  closeSessionDetail: () => void;
+  openNewSessionModal: () => void;
+  closeNewSessionModal: () => void;
+  openMemberModal: (id: number | 'new') => void;
+  closeMemberModal: () => void;
+  openCourtModal: (id: number | 'new') => void;
+  closeCourtModal: () => void;
+  openShuttleModal: (id: number | 'new') => void;
+  closeShuttleModal: () => void;
+  openNewReceiptModal: () => void;
+  closeNewReceiptModal: () => void;
+
+  // Sessions Actions
+  createSession: (data: {
+    courtName: string;
+    date: string;
+    startTime: string;
+    endTime: string;
+    note?: string;
+    memberNames: string[];
+  }) => void;
+  updateSessionNote: (sessionId: number, note: string) => void;
+  updateSessionCourtRate: (sessionId: number, rate: number) => void;
+  updateSessionServiceFee: (sessionId: number, fee: number) => void;
+  addShuttleToSession: (sessionId: number, shuttleName: string, quantity: number) => void;
+  updateShuttleUnitPrice: (sessionId: number, shuttleIndex: number, unitPrice: number) => void;
+  changeShuttleQuantity: (sessionId: number, shuttleIndex: number, delta: number) => void;
+  setShuttleQuantityDirect: (sessionId: number, shuttleIndex: number, quantity: number) => void;
+  removeShuttleFromSession: (sessionId: number, shuttleIndex: number) => void;
+  addMemberToSession: (sessionId: number, fullName: string, note?: string) => void;
+  toggleMemberPaidStatus: (sessionId: number, memberIndex: number) => void;
+  updateMemberNoteInSession: (sessionId: number, memberIndex: number, note: string) => void;
+  removeMemberFromSession: (sessionId: number, memberIndex: number) => void;
+  transitionSessionStatus: (sessionId: number) => void;
+  cancelSession: (sessionId: number) => void;
+
+  // Members Actions
+  createMember: (fullName: string) => void;
+  updateMember: (id: number, fullName: string) => void;
+  deleteMember: (id: number) => void;
+
+  // Courts Actions
+  createCourt: (courtName: string, pricePerHour: number) => void;
+  updateCourt: (id: number, courtName: string, pricePerHour: number) => void;
+  deleteCourt: (id: number) => void;
+
+  // Shuttles Actions
+  createShuttle: (shuttleName: string, sellPrice: number) => void;
+  updateShuttle: (id: number, shuttleName: string, sellPrice: number) => void;
+  deleteShuttle: (id: number) => void;
+
+  // Receipts Actions
+  createReceipt: (data: {
+    shuttleId: number;
+    tubeQuantity: number;
+    tubePrice: number;
+    importDate: string;
+  }) => void;
+
+  // Helper
+  getCourtName: (courtId: number) => string;
+}
+
+const BadOpsContext = createContext<BadOpsContextType | undefined>(undefined);
+
+function calculateDurationHours(startIso: string, endIso: string): number {
+  try {
+    const s = new Date(startIso);
+    const e = new Date(endIso);
+    const sHours = s.getHours() + s.getMinutes() / 60;
+    const eHours = e.getHours() + e.getMinutes() / 60;
+    let dur = eHours - sHours;
+    if (dur <= 0) dur = 2;
+    return dur;
+  } catch {
+    return 2;
+  }
+}
+
+function recalculateSession(session: PlaySession): PlaySession {
+  const shuttleFee = session.shuttlesUsed.reduce((sum, item) => sum + item.totalPrice, 0);
+  const grandTotal = session.totalCourtFee + shuttleFee + session.totalServiceFee;
+  const count = session.members.length;
+  const splitAmount = count > 0 ? Math.round(grandTotal / count) : 0;
+
+  const updatedMembers = session.members.map((m) => ({
+    ...m,
+    amount: splitAmount,
+  }));
+
+  return {
+    ...session,
+    totalShuttlecockFee: shuttleFee,
+    grandTotal,
+    members: updatedMembers,
+  };
+}
+
+const STORAGE_PREFIX = 'badops_';
+
+function loadFromStorage<T>(key: string, fallback: T): T {
+  try {
+    const item = localStorage.getItem(STORAGE_PREFIX + key);
+    return item ? JSON.parse(item) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function saveToStorage<T>(key: string, value: T) {
+  try {
+    localStorage.setItem(STORAGE_PREFIX + key, JSON.stringify(value));
+  } catch (err) {
+    console.error('Failed to save to localStorage:', err);
+  }
+}
+
+export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [courts, setCourts] = useState<Court[]>(() => loadFromStorage('courts', INITIAL_COURTS));
+  const [members, setMembers] = useState<Member[]>(() => loadFromStorage('members', INITIAL_MEMBERS));
+  const [shuttles, setShuttles] = useState<Shuttle[]>(() => loadFromStorage('shuttles', INITIAL_SHUTTLES));
+  const [receipts, setReceipts] = useState<ShuttleReceipt[]>(() => loadFromStorage('receipts', INITIAL_RECEIPTS));
+  const [sessions, setSessions] = useState<PlaySession[]>(() => loadFromStorage('sessions', INITIAL_SESSIONS));
+
+  const [activeTab, setActiveTab] = useState<MainTabType>('booking');
+  const [shuttleSubTab, setShuttleSubTab] = useState<ShuttleSubTabType>('list');
+
+  // Modal states
+  const [selectedSessionId, setSelectedSessionId] = useState<number | null>(null);
+  const [isNewSessionModalOpen, setIsNewSessionModalOpen] = useState(false);
+  const [editingMemberId, setEditingMemberId] = useState<number | 'new' | null>(null);
+  const [editingCourtId, setEditingCourtId] = useState<number | 'new' | null>(null);
+  const [editingShuttleId, setEditingShuttleId] = useState<number | 'new' | null>(null);
+  const [isNewReceiptModalOpen, setIsNewReceiptModalOpen] = useState(false);
+
+  // Toast
+  const [toast, setToast] = useState<ToastState>({
+    message: null,
+    type: 'success',
+    isVisible: false,
+  });
+
+  // Sync to storage
+  useEffect(() => saveToStorage('courts', courts), [courts]);
+  useEffect(() => saveToStorage('members', members), [members]);
+  useEffect(() => saveToStorage('shuttles', shuttles), [shuttles]);
+  useEffect(() => saveToStorage('receipts', receipts), [receipts]);
+  useEffect(() => saveToStorage('sessions', sessions), [sessions]);
+
+  const showToast = (message: string, type: ToastType = 'success') => {
+    setToast({ message, type, isVisible: true });
+    setTimeout(() => {
+      setToast((prev) => ({ ...prev, isVisible: false }));
+    }, 2600);
+  };
+
+  const openHeaderAddAction = () => {
+    switch (activeTab) {
+      case 'members':
+        setEditingMemberId('new');
+        break;
+      case 'court':
+        setEditingCourtId('new');
+        break;
+      case 'shuttlecock':
+        if (shuttleSubTab === 'receipts') {
+          setIsNewReceiptModalOpen(true);
+        } else {
+          setEditingShuttleId('new');
+        }
+        break;
+      case 'booking':
+      default:
+        setIsNewSessionModalOpen(true);
+        break;
+    }
+  };
+
+  const openSessionDetail = (id: number) => setSelectedSessionId(id);
+  const closeSessionDetail = () => setSelectedSessionId(null);
+
+  const openNewSessionModal = () => setIsNewSessionModalOpen(true);
+  const closeNewSessionModal = () => setIsNewSessionModalOpen(false);
+
+  const openMemberModal = (id: number | 'new') => setEditingMemberId(id);
+  const closeMemberModal = () => setEditingMemberId(null);
+
+  const openCourtModal = (id: number | 'new') => setEditingCourtId(id);
+  const closeCourtModal = () => setEditingCourtId(null);
+
+  const openShuttleModal = (id: number | 'new') => setEditingShuttleId(id);
+  const closeShuttleModal = () => setEditingShuttleId(null);
+
+  const openNewReceiptModal = () => setIsNewReceiptModalOpen(true);
+  const closeNewReceiptModal = () => setIsNewReceiptModalOpen(false);
+
+  const getCourtName = (courtId: number) => {
+    const court = courts.find((c) => c.id === courtId);
+    return court ? court.courtName : `Sân #${courtId}`;
+  };
+
+  // --- SESSIONS ---
+  const createSession = ({
+    courtName,
+    date,
+    startTime,
+    endTime,
+    note,
+    memberNames,
+  }: {
+    courtName: string;
+    date: string;
+    startTime: string;
+    endTime: string;
+    note?: string;
+    memberNames: string[];
+  }) => {
+    let court = courts.find((c) => c.courtName.toLowerCase() === courtName.toLowerCase().trim());
+    if (!court) {
+      const newCourt: Court = {
+        id: Date.now(),
+        courtName: courtName.trim(),
+        pricePerHour: 120000,
+        status: 'IN_USE',
+      };
+      setCourts((prev) => [...prev, newCourt]);
+      court = newCourt;
+    }
+
+    const [sH, sM] = startTime.split(':').map(Number);
+    const [eH, eM] = endTime.split(':').map(Number);
+    let durationHours = eH + eM / 60 - (sH + sM / 60);
+    if (durationHours <= 0) durationHours = 2;
+
+    const courtRate = court.pricePerHour;
+    const courtFee = Math.round(courtRate * durationHours);
+
+    const sessionMembers = memberNames.map((name) => {
+      const match = members.find((m) => m.fullName.toLowerCase() === name.toLowerCase().trim());
+      return {
+        id: Date.now() + Math.random(),
+        memberId: match ? match.id : Date.now(),
+        fullName: name.trim(),
+        amount: 0,
+        note: '',
+        isPaid: false,
+      };
+    });
+
+    const splitAmount = sessionMembers.length > 0 ? Math.round(courtFee / sessionMembers.length) : 0;
+    sessionMembers.forEach((m) => (m.amount = splitAmount));
+
+    const newSession: PlaySession = {
+      id: Date.now(),
+      courtId: court.id,
+      courtRate,
+      startTime: `${date}T${startTime}:00`,
+      endTime: `${date}T${endTime}:00`,
+      totalCourtFee: courtFee,
+      totalShuttlecockFee: 0,
+      totalServiceFee: 0,
+      grandTotal: courtFee,
+      note: note || '',
+      status: 'UPCOMING',
+      shuttlesUsed: [],
+      members: sessionMembers,
+    };
+
+    setSessions((prev) => [newSession, ...prev]);
+    setIsNewSessionModalOpen(false);
+    showToast('Đã tạo phiên đánh mới thành công!');
+  };
+
+  const updateSessionNote = (sessionId: number, note: string) => {
+    setSessions((prev) =>
+      prev.map((s) => (s.id === sessionId ? { ...s, note } : s))
+    );
+  };
+
+  const updateSessionCourtRate = (sessionId: number, rate: number) => {
+    setSessions((prev) =>
+      prev.map((s) => {
+        if (s.id !== sessionId) return s;
+        const dur = calculateDurationHours(s.startTime, s.endTime);
+        const totalCourtFee = Math.round(rate * dur);
+        const updated = {
+          ...s,
+          courtRate: rate,
+          totalCourtFee,
+        };
+        return recalculateSession(updated);
+      })
+    );
+    showToast('Đã cập nhật giá sân / giờ!');
+  };
+
+  const updateSessionServiceFee = (sessionId: number, fee: number) => {
+    setSessions((prev) =>
+      prev.map((s) => {
+        if (s.id !== sessionId) return s;
+        const updated = { ...s, totalServiceFee: fee };
+        return recalculateSession(updated);
+      })
+    );
+    showToast('Đã cập nhật tiền dịch vụ!');
+  };
+
+  const addShuttleToSession = (sessionId: number, shuttleName: string, quantity: number) => {
+    const existingDb = shuttles.find(
+      (s) => s.shuttleName.toLowerCase() === shuttleName.toLowerCase().trim()
+    );
+    const shuttleId = existingDb ? existingDb.id : Date.now();
+    const sellPrice = existingDb?.pieceSellPrice || 23000;
+
+    setSessions((prev) =>
+      prev.map((session) => {
+        if (session.id !== sessionId) return session;
+
+        const existsInSession = session.shuttlesUsed.find(
+          (s) => s.shuttleName.toLowerCase() === shuttleName.toLowerCase().trim()
+        );
+
+        let newShuttles;
+        if (existsInSession) {
+          newShuttles = session.shuttlesUsed.map((s) => {
+            if (s.shuttleName.toLowerCase() === shuttleName.toLowerCase().trim()) {
+              const newQty = s.quantity + quantity;
+              return {
+                ...s,
+                quantity: newQty,
+                totalPrice: newQty * s.pricePerPiece,
+              };
+            }
+            return s;
+          });
+        } else {
+          newShuttles = [
+            ...session.shuttlesUsed,
+            {
+              id: Date.now(),
+              shuttleId,
+              shuttleName: existingDb ? existingDb.shuttleName : shuttleName.trim(),
+              quantity,
+              pricePerPiece: sellPrice,
+              totalPrice: quantity * sellPrice,
+            },
+          ];
+        }
+
+        return recalculateSession({
+          ...session,
+          shuttlesUsed: newShuttles,
+        });
+      })
+    );
+    showToast(`Đã thêm ${quantity} quả ${shuttleName}!`);
+  };
+
+  const updateShuttleUnitPrice = (sessionId: number, shuttleIndex: number, unitPrice: number) => {
+    setSessions((prev) =>
+      prev.map((session) => {
+        if (session.id !== sessionId) return session;
+        const updatedShuttles = session.shuttlesUsed.map((s, idx) => {
+          if (idx !== shuttleIndex) return s;
+          return {
+            ...s,
+            pricePerPiece: unitPrice,
+            totalPrice: s.quantity * unitPrice,
+          };
+        });
+        return recalculateSession({
+          ...session,
+          shuttlesUsed: updatedShuttles,
+        });
+      })
+    );
+    showToast('Đã cập nhật đơn giá cầu!');
+  };
+
+  const changeShuttleQuantity = (sessionId: number, shuttleIndex: number, delta: number) => {
+    setSessions((prev) =>
+      prev.map((session) => {
+        if (session.id !== sessionId) return session;
+        const updatedShuttles = [...session.shuttlesUsed];
+        const item = updatedShuttles[shuttleIndex];
+        if (!item) return session;
+
+        const newQty = item.quantity + delta;
+        if (newQty <= 0) {
+          updatedShuttles.splice(shuttleIndex, 1);
+        } else {
+          updatedShuttles[shuttleIndex] = {
+            ...item,
+            quantity: newQty,
+            totalPrice: newQty * item.pricePerPiece,
+          };
+        }
+        return recalculateSession({
+          ...session,
+          shuttlesUsed: updatedShuttles,
+        });
+      })
+    );
+  };
+
+  const setShuttleQuantityDirect = (sessionId: number, shuttleIndex: number, quantity: number) => {
+    setSessions((prev) =>
+      prev.map((session) => {
+        if (session.id !== sessionId) return session;
+        const updatedShuttles = [...session.shuttlesUsed];
+        const item = updatedShuttles[shuttleIndex];
+        if (!item) return session;
+
+        if (quantity <= 0) {
+          updatedShuttles.splice(shuttleIndex, 1);
+        } else {
+          updatedShuttles[shuttleIndex] = {
+            ...item,
+            quantity,
+            totalPrice: quantity * item.pricePerPiece,
+          };
+        }
+        return recalculateSession({
+          ...session,
+          shuttlesUsed: updatedShuttles,
+        });
+      })
+    );
+  };
+
+  const removeShuttleFromSession = (sessionId: number, shuttleIndex: number) => {
+    setSessions((prev) =>
+      prev.map((session) => {
+        if (session.id !== sessionId) return session;
+        const updatedShuttles = session.shuttlesUsed.filter((_, idx) => idx !== shuttleIndex);
+        return recalculateSession({
+          ...session,
+          shuttlesUsed: updatedShuttles,
+        });
+      })
+    );
+    showToast('Đã xóa loại cầu khỏi phiên!');
+  };
+
+  const addMemberToSession = (sessionId: number, fullName: string, note?: string) => {
+    const existingDb = members.find(
+      (m) => m.fullName.toLowerCase() === fullName.toLowerCase().trim()
+    );
+    const memberId = existingDb ? existingDb.id : Date.now();
+
+    setSessions((prev) =>
+      prev.map((session) => {
+        if (session.id !== sessionId) return session;
+        if (
+          session.members.some(
+            (m) => m.fullName.toLowerCase() === fullName.toLowerCase().trim()
+          )
+        ) {
+          return session;
+        }
+
+        const newMembers = [
+          ...session.members,
+          {
+            id: Date.now(),
+            memberId,
+            fullName: fullName.trim(),
+            amount: 0,
+            note: note || '',
+            isPaid: false,
+          },
+        ];
+
+        return recalculateSession({
+          ...session,
+          members: newMembers,
+        });
+      })
+    );
+    showToast(`Đã thêm "${fullName}" vào phiên!`);
+  };
+
+  const toggleMemberPaidStatus = (sessionId: number, memberIndex: number) => {
+    setSessions((prev) =>
+      prev.map((session) => {
+        if (session.id !== sessionId) return session;
+        const updatedMembers = session.members.map((m, idx) => {
+          if (idx !== memberIndex) return m;
+          return { ...m, isPaid: !m.isPaid };
+        });
+        return { ...session, members: updatedMembers };
+      })
+    );
+  };
+
+  const updateMemberNoteInSession = (sessionId: number, memberIndex: number, note: string) => {
+    setSessions((prev) =>
+      prev.map((session) => {
+        if (session.id !== sessionId) return session;
+        const updatedMembers = session.members.map((m, idx) => {
+          if (idx !== memberIndex) return m;
+          return { ...m, note };
+        });
+        return { ...session, members: updatedMembers };
+      })
+    );
+  };
+
+  const removeMemberFromSession = (sessionId: number, memberIndex: number) => {
+    let removedName = '';
+    setSessions((prev) =>
+      prev.map((session) => {
+        if (session.id !== sessionId) return session;
+        const removed = session.members[memberIndex];
+        if (removed) removedName = removed.fullName;
+        const updatedMembers = session.members.filter((_, idx) => idx !== memberIndex);
+        return recalculateSession({
+          ...session,
+          members: updatedMembers,
+        });
+      })
+    );
+    if (removedName) showToast(`Đã gỡ "${removedName}" khỏi phiên!`);
+  };
+
+  const transitionSessionStatus = (sessionId: number) => {
+    setSessions((prev) =>
+      prev.map((session) => {
+        if (session.id !== sessionId) return session;
+
+        if (session.status === 'UPCOMING' || session.status === 'READY') {
+          showToast('Đã bắt đầu phiên đánh!');
+          return { ...session, status: 'IN_PROGRESS' };
+        } else if (session.status === 'IN_PROGRESS') {
+          showToast('Đã kết thúc phiên, chuyển sang chờ thanh toán!');
+          return { ...session, status: 'WAITING_PAYMENT' };
+        } else if (session.status === 'WAITING_PAYMENT') {
+          showToast('Đã chốt thanh toán & hoàn tất phiên!');
+          return {
+            ...session,
+            status: 'COMPLETED',
+            members: session.members.map((m) => ({ ...m, isPaid: true })),
+          };
+        }
+        return session;
+      })
+    );
+  };
+
+  const cancelSession = (sessionId: number) => {
+    setSessions((prev) =>
+      prev.map((session) => {
+        if (session.id !== sessionId) return session;
+        return { ...session, status: 'CANCELLED' };
+      })
+    );
+    setSelectedSessionId(null);
+    showToast('Đã hủy phiên đánh cầu!');
+  };
+
+  // --- MEMBERS ---
+  const createMember = (fullName: string) => {
+    const newMember: Member = {
+      id: Date.now(),
+      fullName: fullName.trim(),
+    };
+    setMembers((prev) => [...prev, newMember]);
+    setEditingMemberId(null);
+    showToast(`Đã thêm thành viên "${fullName}"!`);
+  };
+
+  const updateMember = (id: number, fullName: string) => {
+    setMembers((prev) =>
+      prev.map((m) => (m.id === id ? { ...m, fullName: fullName.trim() } : m))
+    );
+    setEditingMemberId(null);
+    showToast(`Đã cập nhật tên "${fullName}"!`);
+  };
+
+  const deleteMember = (id: number) => {
+    setMembers((prev) => prev.filter((m) => m.id !== id));
+    setEditingMemberId(null);
+    showToast('Đã xóa thành viên!');
+  };
+
+  // --- COURTS ---
+  const createCourt = (courtName: string, pricePerHour: number) => {
+    const newCourt: Court = {
+      id: Date.now(),
+      courtName: courtName.trim(),
+      pricePerHour,
+      status: 'IN_USE',
+    };
+    setCourts((prev) => [...prev, newCourt]);
+    setEditingCourtId(null);
+    showToast(`Đã thêm sân "${courtName}"!`);
+  };
+
+  const updateCourt = (id: number, courtName: string, pricePerHour: number) => {
+    setCourts((prev) =>
+      prev.map((c) =>
+        c.id === id ? { ...c, courtName: courtName.trim(), pricePerHour } : c
+      )
+    );
+    setEditingCourtId(null);
+    showToast(`Đã cập nhật sân "${courtName}"!`);
+  };
+
+  const deleteCourt = (id: number) => {
+    setCourts((prev) => prev.filter((c) => c.id !== id));
+    setEditingCourtId(null);
+    showToast('Đã xóa sân!');
+  };
+
+  // --- SHUTTLES ---
+  const createShuttle = (shuttleName: string, sellPrice: number) => {
+    const newShuttle: Shuttle = {
+      id: Date.now(),
+      shuttleName: shuttleName.trim(),
+      remainingQuantity: 0,
+      piecesPerTube: 12,
+      pieceCostPrice: 0,
+      pieceSellPrice: sellPrice > 0 ? sellPrice : 22000,
+      status: 'IN_USE',
+    };
+    setShuttles((prev) => [...prev, newShuttle]);
+    setEditingShuttleId(null);
+    showToast(`Đã thêm loại cầu "${shuttleName}"!`);
+  };
+
+  const updateShuttle = (id: number, shuttleName: string, sellPrice: number) => {
+    setShuttles((prev) =>
+      prev.map((s) =>
+        s.id === id
+          ? {
+              ...s,
+              shuttleName: shuttleName.trim(),
+              pieceSellPrice: sellPrice > 0 ? sellPrice : s.pieceSellPrice,
+            }
+          : s
+      )
+    );
+    setEditingShuttleId(null);
+    showToast(`Đã cập nhật loại cầu "${shuttleName}"!`);
+  };
+
+  const deleteShuttle = (id: number) => {
+    setShuttles((prev) => prev.filter((s) => s.id !== id));
+    setEditingShuttleId(null);
+    showToast('Đã xóa loại cầu!');
+  };
+
+  // --- RECEIPTS ---
+  const createReceipt = ({
+    shuttleId,
+    tubeQuantity,
+    tubePrice,
+    importDate,
+  }: {
+    shuttleId: number;
+    tubeQuantity: number;
+    tubePrice: number;
+    importDate: string;
+  }) => {
+    const shuttle = shuttles.find((s) => s.id === shuttleId);
+    if (!shuttle) return;
+
+    const pieceCost = Math.round(tubePrice / 12);
+    const totalAmount = tubeQuantity * tubePrice;
+
+    const parts = (importDate || new Date().toISOString().split('T')[0]).split('-');
+    const formattedDate = `${parts[2]}/${parts[1]}/${parts[0]}`;
+
+    // Update shuttle inventory & buy price
+    setShuttles((prev) =>
+      prev.map((s) => {
+        if (s.id !== shuttleId) return s;
+        return {
+          ...s,
+          remainingQuantity: s.remainingQuantity + tubeQuantity * 12,
+          pieceCostPrice: pieceCost,
+        };
+      })
+    );
+
+    const newReceipt: ShuttleReceipt = {
+      id: Date.now(),
+      shuttleId,
+      shuttleName: shuttle.shuttleName,
+      tubeQuantity,
+      tubePrice,
+      pieceCost,
+      totalAmount,
+      importDate: formattedDate,
+    };
+
+    setReceipts((prev) => [newReceipt, ...prev]);
+    setIsNewReceiptModalOpen(false);
+    showToast('Đã lưu phiếu nhập cầu!');
+  };
+
+  return (
+    <BadOpsContext.Provider
+      value={{
+        courts,
+        members,
+        shuttles,
+        receipts,
+        sessions,
+        activeTab,
+        shuttleSubTab,
+        toast,
+        selectedSessionId,
+        isNewSessionModalOpen,
+        editingMemberId,
+        editingCourtId,
+        editingShuttleId,
+        isNewReceiptModalOpen,
+        setActiveTab,
+        setShuttleSubTab,
+        showToast,
+        openHeaderAddAction,
+        openSessionDetail,
+        closeSessionDetail,
+        openNewSessionModal,
+        closeNewSessionModal,
+        openMemberModal,
+        closeMemberModal,
+        openCourtModal,
+        closeCourtModal,
+        openShuttleModal,
+        closeShuttleModal,
+        openNewReceiptModal,
+        closeNewReceiptModal,
+        createSession,
+        updateSessionNote,
+        updateSessionCourtRate,
+        updateSessionServiceFee,
+        addShuttleToSession,
+        updateShuttleUnitPrice,
+        changeShuttleQuantity,
+        setShuttleQuantityDirect,
+        removeShuttleFromSession,
+        addMemberToSession,
+        toggleMemberPaidStatus,
+        updateMemberNoteInSession,
+        removeMemberFromSession,
+        transitionSessionStatus,
+        cancelSession,
+        createMember,
+        updateMember,
+        deleteMember,
+        createCourt,
+        updateCourt,
+        deleteCourt,
+        createShuttle,
+        updateShuttle,
+        deleteShuttle,
+        createReceipt,
+        getCourtName,
+      }}
+    >
+      {children}
+    </BadOpsContext.Provider>
+  );
+};
+
+export const useBadOps = () => {
+  const context = useContext(BadOpsContext);
+  if (!context) {
+    throw new Error('useBadOps must be used within a BadOpsProvider');
+  }
+  return context;
+};

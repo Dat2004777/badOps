@@ -1,0 +1,724 @@
+import React, { useState, useEffect } from 'react';
+import {
+  Clock,
+  Users,
+  StickyNote,
+  Receipt,
+  Feather,
+  Plus,
+  Trash2,
+  AlertTriangle,
+  Play,
+  Flag,
+  CheckCheck,
+  Check,
+  LayoutGrid,
+} from 'lucide-react';
+import { Dialog, DialogHeader, DialogContent, DialogFooter } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { useBadOps } from '@/context/BadOpsContext';
+import {
+  cleanNumber,
+  formatDateDisplay,
+  formatTimeRange,
+  formatVND,
+  getStatusMeta,
+} from '@/utils/formatters';
+
+export const PlaySessionDetailModal: React.FC = () => {
+  const {
+    selectedSessionId,
+    closeSessionDetail,
+    sessions,
+    members: clubMembers,
+    shuttles,
+    getCourtName,
+    updateSessionNote,
+    updateSessionCourtRate,
+    updateSessionServiceFee,
+    addShuttleToSession,
+    updateShuttleUnitPrice,
+    changeShuttleQuantity,
+    setShuttleQuantityDirect,
+    removeShuttleFromSession,
+    addMemberToSession,
+    toggleMemberPaidStatus,
+    updateMemberNoteInSession,
+    removeMemberFromSession,
+    transitionSessionStatus,
+    cancelSession,
+  } = useBadOps();
+
+  const session = sessions.find((s) => s.id === selectedSessionId);
+  const isOpen = selectedSessionId !== null && !!session;
+
+  // Local state for dirty checking & inputs
+  const [note, setNote] = useState('');
+  const [serviceFeeStr, setServiceFeeStr] = useState('0');
+  const [courtRateStr, setCourtRateStr] = useState('0');
+  const [isDirty, setIsDirty] = useState(false);
+
+  // Inline forms
+  const [isAddShuttleOpen, setIsAddShuttleOpen] = useState(false);
+  const [newShuttleName, setNewShuttleName] = useState('');
+  const [newShuttleQty, setNewShuttleQty] = useState('1');
+
+  const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
+  const [newMemberName, setNewMemberName] = useState('');
+  const [newMemberNote, setNewMemberNote] = useState('');
+
+  // Cancellation view
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+
+  useEffect(() => {
+    if (session) {
+      setNote(session.note || '');
+      setServiceFeeStr(session.totalServiceFee ? session.totalServiceFee.toLocaleString('vi-VN') : '0');
+      setCourtRateStr(session.courtRate ? session.courtRate.toLocaleString('vi-VN') : '120.000');
+      setIsDirty(false);
+      setIsAddShuttleOpen(false);
+      setIsAddMemberOpen(false);
+      setShowCancelConfirm(false);
+    }
+  }, [session]);
+
+  if (!session) return null;
+
+  const isReadOnly = session.status === 'COMPLETED' || session.status === 'CANCELLED';
+  const courtName = getCourtName(session.courtId);
+  const dateStr = formatDateDisplay(session.startTime);
+  const timeRange = formatTimeRange(session.startTime, session.endTime);
+  const statusMeta = getStatusMeta(session.status);
+
+  const totalShuttlesCount = session.shuttlesUsed.reduce((sum, item) => sum + item.quantity, 0);
+  const totalMembersCount = session.members.length;
+  const paidMembersCount = session.members.filter((m) => m.isPaid).length;
+
+  const isToday = dateStr === 'Hôm nay';
+  const dateBadgeClass = isToday
+    ? 'bg-amber-100 text-amber-900 border-amber-200/70'
+    : 'bg-slate-100 text-slate-700 border-slate-200';
+
+  const handleNoteChange = (val: string) => {
+    setNote(val);
+    setIsDirty(true);
+  };
+
+  const handleServiceFeeChange = (val: string) => {
+    const raw = val.replace(/[^\d]/g, '');
+    setServiceFeeStr(raw ? parseInt(raw, 10).toLocaleString('vi-VN') : '0');
+    setIsDirty(true);
+  };
+
+  const handleCourtRateChange = (val: string) => {
+    const raw = val.replace(/[^\d]/g, '');
+    const num = raw ? parseInt(raw, 10) : 0;
+    setCourtRateStr(raw ? num.toLocaleString('vi-VN') : '0');
+    updateSessionCourtRate(session.id, num);
+  };
+
+  const handleSaveDetail = () => {
+    updateSessionNote(session.id, note.trim());
+    updateSessionServiceFee(session.id, cleanNumber(serviceFeeStr));
+    setIsDirty(false);
+  };
+
+  const handleConfirmAddShuttle = () => {
+    if (!newShuttleName.trim()) return;
+    const qty = cleanNumber(newShuttleQty) || 1;
+    addShuttleToSession(session.id, newShuttleName.trim(), qty);
+    setNewShuttleName('');
+    setNewShuttleQty('1');
+    setIsAddShuttleOpen(false);
+  };
+
+  const handleConfirmAddMember = () => {
+    if (!newMemberName.trim()) return;
+    addMemberToSession(session.id, newMemberName.trim(), newMemberNote.trim());
+    setNewMemberName('');
+    setNewMemberNote('');
+    setIsAddMemberOpen(false);
+  };
+
+  const availableMembersToAdd = clubMembers.filter(
+    (cm) => !session.members.some((sm) => sm.fullName.toLowerCase() === cm.fullName.toLowerCase())
+  );
+
+  return (
+    <Dialog isOpen={isOpen} onClose={closeSessionDetail} maxWidth="sm:max-w-[400px]">
+      {/* Header Modal */}
+      <DialogHeader onClose={closeSessionDetail}>
+        <div className="space-y-2">
+          {/* Row 1: Date badge & Status badge */}
+          <div className="flex justify-between items-center gap-2 pr-8">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-md border shrink-0 ${dateBadgeClass}`}>
+                {dateStr}
+              </span>
+              <span
+                className={`text-[10px] font-semibold px-2 py-0.5 rounded-full inline-block border ${statusMeta.bg} ${statusMeta.text} ${statusMeta.border}`}
+              >
+                {statusMeta.label}
+              </span>
+            </div>
+          </div>
+
+          {/* Row 2: Court Configuration */}
+          <div className="space-y-1.5 pt-1">
+            <div className="flex justify-between items-center">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                <LayoutGrid className="w-3.5 h-3.5 text-brand-600" /> Sân Thi Đấu
+              </span>
+            </div>
+            <div className="flex justify-between items-center bg-slate-50 p-2 rounded-xl border border-slate-100 gap-2">
+              <span className="font-extrabold text-slate-900 text-xs block truncate">
+                {courtName}
+              </span>
+              {isReadOnly ? (
+                <span className="text-[11px] font-bold text-slate-700">
+                  {formatVND(session.courtRate)}/h
+                </span>
+              ) : (
+                <div className="relative flex items-center w-28">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={courtRateStr}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => handleCourtRateChange(e.target.value)}
+                    className="w-full bg-white text-slate-800 font-extrabold text-right pl-1.5 pr-7 py-0.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-brand-500 shadow-inner text-xs transition"
+                  />
+                  <span className="absolute right-1 text-[10px] font-bold text-slate-400 pointer-events-none select-none">
+                    đ/h
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Row 3: Time range & Member count */}
+          <div className="flex items-center gap-2 text-xs text-slate-500 pt-0.5">
+            <span className="flex items-center gap-1 font-semibold text-slate-700">
+              <Clock className="w-3.5 h-3.5 text-brand-600" />
+              {timeRange}
+            </span>
+            <span className="text-slate-300">•</span>
+            <span className="flex items-center gap-1 font-medium text-slate-600">
+              <Users className="w-3.5 h-3.5 text-slate-400" />
+              {totalMembersCount} người
+            </span>
+          </div>
+
+          {/* Row 4: Note Input */}
+          <div className="flex items-center gap-1.5 pt-1">
+            <StickyNote className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+            <input
+              type="text"
+              value={note}
+              disabled={isReadOnly}
+              onChange={(e) => handleNoteChange(e.target.value)}
+              placeholder="Thêm ghi chú phiên..."
+              className={
+                isReadOnly
+                  ? 'w-full text-[11px] text-slate-500 bg-slate-100 border border-slate-200 rounded-lg px-2 py-1 cursor-not-allowed italic font-medium'
+                  : 'w-full text-[11px] text-slate-700 bg-amber-50/60 border border-amber-200/80 rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-brand-500 transition placeholder:italic font-medium'
+              }
+            />
+          </div>
+        </div>
+      </DialogHeader>
+
+      {/* Scrollable Content */}
+      <DialogContent>
+        {/* Cost Breakdown Card */}
+        <div className="bg-gradient-to-br from-emerald-50/90 via-teal-50/60 to-emerald-50/40 p-3.5 rounded-2xl border border-emerald-200/90 shadow-sm space-y-2.5">
+          <div className="flex justify-between items-center pb-2 border-b border-emerald-200/70">
+            <span className="text-emerald-950 font-bold text-xs flex items-center gap-1.5">
+              <Receipt className="w-3.5 h-3.5 text-brand-600" />
+              Tổng hóa đơn:
+            </span>
+            <span className="text-base font-black text-brand-700">
+              {formatVND(session.grandTotal)}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 text-[11px]">
+            <div className="bg-white/80 p-2 rounded-xl border border-emerald-100">
+              <span className="text-slate-400 block text-[10px] font-medium">Tiền sân:</span>
+              <span className="font-extrabold text-slate-800">
+                {formatVND(session.totalCourtFee)}
+              </span>
+            </div>
+
+            <div className="bg-white/80 p-2 rounded-xl border border-emerald-100">
+              <span className="text-slate-400 block text-[10px] font-medium">Tiền cầu:</span>
+              <span className="font-extrabold text-emerald-700">
+                {formatVND(session.totalShuttlecockFee)}
+              </span>
+            </div>
+
+            <div className="bg-white/80 p-2 rounded-xl border border-emerald-100">
+              <span className="text-slate-400 block text-[10px] font-medium">Dịch vụ / Nước:</span>
+              <div className="relative flex items-center mt-0.5">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={serviceFeeStr}
+                  disabled={isReadOnly}
+                  onFocus={(e) => e.target.select()}
+                  onChange={(e) => handleServiceFeeChange(e.target.value)}
+                  onBlur={() => updateSessionServiceFee(session.id, cleanNumber(serviceFeeStr))}
+                  className={
+                    isReadOnly
+                      ? 'w-full bg-slate-100 border border-slate-200 text-slate-500 font-extrabold text-right pl-1.5 pr-4 py-0.5 rounded cursor-not-allowed text-xs'
+                      : 'w-full bg-white text-slate-800 font-extrabold text-right pl-1.5 pr-4 py-0.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-brand-500 shadow-inner text-xs transition'
+                  }
+                />
+                <span className="absolute right-1 text-[10px] font-bold text-slate-400 pointer-events-none select-none">
+                  đ
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Section: Cầu Đã Dùng */}
+        <div className="space-y-2">
+          <div className="flex justify-between items-center">
+            <span className="font-bold uppercase tracking-wider text-[11px] text-slate-500 flex items-center gap-1.5">
+              <Feather className="w-3.5 h-3.5 text-brand-600" />
+              Cầu Đã Dùng
+            </span>
+
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs text-slate-500 font-medium">
+                {totalShuttlesCount} quả
+              </span>
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  onClick={() => setIsAddShuttleOpen(!isAddShuttleOpen)}
+                  className="text-[11px] font-bold text-brand-600 hover:text-brand-700 bg-brand-50 hover:bg-brand-100 px-2.5 py-1 rounded-lg transition active:scale-95 flex items-center gap-1"
+                >
+                  <Plus className="w-3 h-3" /> Thêm cầu
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Inline Add Shuttle Form */}
+          {isAddShuttleOpen && !isReadOnly && (
+            <div className="bg-slate-50 p-2.5 rounded-xl border border-brand-200 space-y-2 animate-in fade-in">
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                    Loại cầu (chọn hoặc gõ):
+                  </label>
+                  <input
+                    type="text"
+                    list="shuttleDatalist"
+                    value={newShuttleName}
+                    onChange={(e) => setNewShuttleName(e.target.value)}
+                    placeholder="Gõ hoặc chọn..."
+                    autoFocus
+                    className="w-full bg-white border border-slate-200 text-slate-800 rounded-lg p-1.5 text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-brand-500"
+                  />
+                  <datalist id="shuttleDatalist">
+                    {shuttles.map((s) => (
+                      <option key={s.id} value={s.shuttleName}>
+                        {s.shuttleName} ({formatVND(s.pieceSellPrice)}/quả)
+                      </option>
+                    ))}
+                  </datalist>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                    Số quả:
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={newShuttleQty}
+                    onChange={(e) => setNewShuttleQty(e.target.value)}
+                    className="w-full bg-white border border-slate-200 text-slate-800 rounded-lg p-1.5 text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-brand-500"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-1.5 pt-1">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsAddShuttleOpen(false)}
+                  className="px-2.5 py-1 text-xs"
+                >
+                  Hủy
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={handleConfirmAddShuttle}
+                  className="px-3 py-1 text-xs bg-brand-600 hover:bg-brand-700 text-white"
+                >
+                  Xác nhận thêm
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* List of Shuttles Used */}
+          <div className="space-y-1.5 bg-slate-50 p-2 rounded-xl border border-slate-100">
+            {session.shuttlesUsed.length === 0 ? (
+              <div className="text-center py-2 text-slate-400 italic text-[11px]">
+                Chưa sử dụng quả cầu nào
+              </div>
+            ) : (
+              session.shuttlesUsed.map((item, idx) => (
+                <div
+                  key={item.id || idx}
+                  className="flex justify-between items-center p-1.5 bg-white rounded-lg border border-slate-200/80 gap-2"
+                >
+                  <div className="min-w-0 flex-1">
+                    <span className="font-bold text-slate-800 block text-xs truncate">
+                      {item.shuttleName}
+                    </span>
+                    <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                      {isReadOnly ? (
+                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-xs border border-slate-200">
+                          {item.quantity} quả
+                        </span>
+                      ) : (
+                        <div className="flex items-center border border-slate-200 rounded-md bg-slate-50">
+                          <button
+                            type="button"
+                            onClick={() => changeShuttleQuantity(session.id, idx, -1)}
+                            className="w-5 h-5 flex items-center justify-center text-slate-500 hover:text-slate-800 font-bold active:scale-90"
+                          >
+                            -
+                          </button>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={item.quantity}
+                            onFocus={(e) => e.target.select()}
+                            onChange={(e) =>
+                              setShuttleQuantityDirect(session.id, idx, cleanNumber(e.target.value))
+                            }
+                            className="w-8 min-w-[32px] text-center font-bold text-xs bg-transparent border-x border-slate-200 focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => changeShuttleQuantity(session.id, idx, 1)}
+                            className="w-5 h-5 flex items-center justify-center text-slate-500 hover:text-slate-800 font-bold active:scale-90"
+                          >
+                            +
+                          </button>
+                        </div>
+                      )}
+                      <span className="text-[10px] text-slate-400">×</span>
+                      {isReadOnly ? (
+                        <span className="text-[10px] text-slate-600 font-semibold">
+                          {formatVND(item.pricePerPiece)}
+                        </span>
+                      ) : (
+                        <div className="relative flex items-center w-28">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={item.pricePerPiece.toLocaleString('vi-VN')}
+                            onFocus={(e) => e.target.select()}
+                            onChange={(e) => {
+                              const raw = cleanNumber(e.target.value);
+                              updateShuttleUnitPrice(session.id, idx, raw);
+                            }}
+                            className="w-full bg-white text-slate-800 font-extrabold text-right pl-1.5 pr-7 py-0.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-brand-500 shadow-inner text-xs transition"
+                          />
+                          <span className="absolute right-1 text-[10px] font-bold text-slate-400 pointer-events-none select-none">
+                            đ
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-extrabold text-xs text-brand-700">
+                      {formatVND(item.totalPrice)}
+                    </span>
+                    {!isReadOnly && (
+                      <button
+                        type="button"
+                        onClick={() => removeShuttleFromSession(session.id, idx)}
+                        className="w-6 h-6 rounded-md hover:bg-rose-50 text-slate-400 hover:text-rose-600 flex items-center justify-center transition"
+                        title="Xóa loại cầu"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        {/* Section: Thành Viên */}
+        <div className="space-y-2">
+          <div className="flex justify-between items-center">
+            <span className="font-bold uppercase tracking-wider text-[11px] text-slate-500 flex items-center gap-1.5">
+              <Users className="w-3.5 h-3.5 text-brand-600" />
+              Thành Viên
+            </span>
+
+            <div className="flex items-center gap-1.5">
+              <span
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-md border transition-colors ${
+                  paidMembersCount === totalMembersCount && totalMembersCount > 0
+                    ? 'bg-emerald-100/90 text-emerald-800 border-emerald-200/80'
+                    : 'bg-amber-100/90 text-amber-800 border-amber-200/80'
+                }`}
+              >
+                {paidMembersCount}/{totalMembersCount} đã trả
+              </span>
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  onClick={() => setIsAddMemberOpen(!isAddMemberOpen)}
+                  className="text-[11px] font-bold text-brand-600 hover:text-brand-700 bg-brand-50 hover:bg-brand-100 px-2.5 py-1 rounded-lg transition active:scale-95 flex items-center gap-1"
+                >
+                  <Plus className="w-3 h-3" /> Thêm người
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Inline Add Member Form */}
+          {isAddMemberOpen && !isReadOnly && (
+            <div className="bg-slate-50 p-2.5 rounded-xl border border-brand-200 space-y-2 animate-in fade-in">
+              <div>
+                <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                  Tên thành viên (chọn hoặc tự nhập):
+                </label>
+                <input
+                  type="text"
+                  list="clubMembersDatalist"
+                  value={newMemberName}
+                  onChange={(e) => setNewMemberName(e.target.value)}
+                  placeholder="Gõ hoặc chọn thành viên..."
+                  autoFocus
+                  className="w-full bg-white border border-slate-200 text-slate-800 rounded-lg p-2 text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-brand-500"
+                />
+                <datalist id="clubMembersDatalist">
+                  {availableMembersToAdd.map((m) => (
+                    <option key={m.id} value={m.fullName} />
+                  ))}
+                </datalist>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                  Ghi chú ban đầu (tùy chọn):
+                </label>
+                <input
+                  type="text"
+                  value={newMemberNote}
+                  onChange={(e) => setNewMemberNote(e.target.value)}
+                  placeholder="Ví dụ: Đi muộn 15p..."
+                  className="w-full bg-white border border-slate-200 text-slate-800 rounded-lg p-1.5 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-brand-500"
+                />
+              </div>
+              <div className="flex justify-end gap-1.5 pt-1">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsAddMemberOpen(false)}
+                  className="px-2.5 py-1 text-xs"
+                >
+                  Hủy
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={handleConfirmAddMember}
+                  className="px-3 py-1 text-xs bg-brand-600 hover:bg-brand-700 text-white"
+                >
+                  Xác nhận thêm
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* List of Members */}
+          <div className="space-y-1.5 bg-slate-50 p-2 rounded-xl border border-slate-100 divide-y divide-slate-100">
+            {session.members.length === 0 ? (
+              <div className="text-center py-2 text-slate-400 italic text-[11px]">
+                Chưa có thành viên nào trong phiên này
+              </div>
+            ) : (
+              session.members.map((member, idx) => (
+                <div key={member.id || idx} className="p-2 flex justify-between items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-bold text-slate-900 text-xs truncate">
+                        {member.fullName}
+                      </span>
+                    </div>
+                    {isReadOnly ? (
+                      <p className="text-[10px] text-slate-400 italic mt-0.5 truncate">
+                        {member.note || 'Không có ghi chú'}
+                      </p>
+                    ) : (
+                      <input
+                        type="text"
+                        defaultValue={member.note || ''}
+                        placeholder="Thêm ghi chú (vd: đi muộn, bao nước...)"
+                        onBlur={(e) => updateMemberNoteInSession(session.id, idx, e.target.value)}
+                        className="w-full text-[10px] text-slate-500 bg-transparent border-b border-transparent hover:border-slate-200 focus:border-brand-500 focus:bg-white focus:outline-none px-0.5 py-0.5 mt-0.5 placeholder:italic"
+                      />
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-bold text-xs text-slate-800">
+                      {formatVND(member.amount)}
+                    </span>
+                    {isReadOnly ? (
+                      <span
+                        className={`px-2.5 py-1 rounded-md text-[10px] font-bold ${
+                          member.isPaid
+                            ? 'bg-emerald-100/90 text-emerald-800 border border-emerald-200/80'
+                            : 'bg-amber-100/90 text-amber-800 border border-amber-200/80'
+                        }`}
+                      >
+                        {member.isPaid ? 'Đã trả' : 'Chưa trả'}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => toggleMemberPaidStatus(session.id, idx)}
+                        className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition active:scale-95 ${
+                          member.isPaid
+                            ? 'bg-emerald-100/90 text-emerald-800 border border-emerald-200/80'
+                            : 'bg-amber-100/90 text-amber-800 border border-amber-200/80'
+                        }`}
+                      >
+                        {member.isPaid ? 'Đã trả' : 'Chưa trả'}
+                      </button>
+                    )}
+
+                    {!isReadOnly && (
+                      <button
+                        type="button"
+                        onClick={() => removeMemberFromSession(session.id, idx)}
+                        className="w-6 h-6 rounded-md hover:bg-rose-50 text-slate-400 hover:text-rose-600 flex items-center justify-center transition"
+                        title="Gỡ thành viên"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </DialogContent>
+
+      {/* Footer Controllers */}
+      <DialogFooter>
+        {!showCancelConfirm ? (
+          <div className="flex items-center gap-2">
+            {!isReadOnly && (session.status === 'UPCOMING' || session.status === 'READY') && (
+              <Button
+                variant="destructive"
+                onClick={() => setShowCancelConfirm(true)}
+                className="px-3.5 py-2.5 text-xs flex items-center justify-center gap-1.5"
+              >
+                <span>Hủy</span>
+              </Button>
+            )}
+
+            {!isReadOnly && (
+              <Button
+                onClick={handleSaveDetail}
+                disabled={!isDirty}
+                className={
+                  isDirty
+                    ? 'px-3.5 py-2.5 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shadow-md shadow-brand-500/25 flex items-center justify-center gap-1.5'
+                    : 'px-3.5 py-2.5 bg-slate-200 text-slate-400 text-xs font-bold cursor-not-allowed'
+                }
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>Lưu</span>
+              </Button>
+            )}
+
+            {!isReadOnly ? (
+              <Button
+                onClick={() => transitionSessionStatus(session.id)}
+                className={`flex-1 py-2.5 text-xs font-bold text-white shadow-md flex items-center justify-center gap-1.5 ${
+                  session.status === 'IN_PROGRESS'
+                    ? 'bg-amber-600 hover:bg-amber-700 shadow-amber-500/20'
+                    : 'bg-brand-600 hover:bg-brand-700 shadow-brand-500/25'
+                }`}
+              >
+                {session.status === 'IN_PROGRESS' ? (
+                  <>
+                    <Flag className="w-3.5 h-3.5" />
+                    <span>Kết thúc & tính tiền</span>
+                  </>
+                ) : session.status === 'UPCOMING' || session.status === 'READY' ? (
+                  <>
+                    <Play className="w-3.5 h-3.5" />
+                    <span>Bắt đầu đánh</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCheck className="w-3.5 h-3.5" />
+                    <span>Chốt thanh toán</span>
+                  </>
+                )}
+              </Button>
+            ) : (
+              <Button
+                variant="secondary"
+                onClick={closeSessionDetail}
+                className="flex-1 py-2.5 text-xs font-bold"
+              >
+                Đóng
+              </Button>
+            )}
+          </div>
+        ) : (
+          <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl space-y-2">
+            <div className="flex items-start gap-2 text-rose-700">
+              <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+              <div>
+                <p className="text-xs font-bold text-rose-900 leading-snug">
+                  Xác nhận hủy phiên đánh này?
+                </p>
+                <p className="text-[11px] text-rose-700/90 leading-snug mt-0.5">
+                  Bạn có chắc muốn hủy phiên tại {courtName}? Phiên sẽ chuyển sang trạng thái Đã hủy.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowCancelConfirm(false)}
+                className="px-3 py-1.5 text-xs"
+              >
+                Không hủy
+              </Button>
+              <Button
+                variant="destructiveSolid"
+                size="sm"
+                onClick={() => cancelSession(session.id)}
+                className="px-3.5 py-1.5 text-xs"
+              >
+                Xác nhận hủy
+              </Button>
+            </div>
+          </div>
+        )}
+      </DialogFooter>
+    </Dialog>
+  );
+};

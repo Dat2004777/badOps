@@ -1,0 +1,81 @@
+import React from 'react';
+import { Layers, ReceiptText } from 'lucide-react';
+import { useBadOps } from '@/context/BadOpsContext';
+import { ShuttleListSubscreen } from './ShuttleListSubscreen';
+import { ShuttleReceiptsSubscreen } from './ShuttleReceiptsSubscreen';
+import { cn } from '@/lib/utils';
+
+export const ShuttlecockView: React.FC = () => {
+  const { shuttles, shuttleSubTab, setShuttleSubTab } = useBadOps();
+
+  const totalShuttles = shuttles.reduce((sum, s) => sum + (s.remainingQuantity || 0), 0);
+  const estimatedTubes = Math.round(totalShuttles / 12);
+  const averagePerSession = 4;
+  const estimatedSessions = Math.floor(totalShuttles / averagePerSession);
+  const percentage = Math.min(100, Math.round((totalShuttles / 30) * 100));
+
+  return (
+    <section className="space-y-4">
+      {/* Hero Inventory Card */}
+      <div className="bg-gradient-to-r from-teal-800 to-emerald-900 text-white p-4 rounded-2xl shadow-sm">
+        <div className="flex justify-between items-start">
+          <div>
+            <span className="text-xs uppercase tracking-wider text-emerald-300 font-semibold">
+              Tồn kho cầu
+            </span>
+            <h3 className="text-2xl font-black mt-0.5">
+              {totalShuttles} Quả{' '}
+              <span className="text-xs font-normal text-emerald-200">
+                (~{estimatedTubes} ống)
+              </span>
+            </h3>
+          </div>
+        </div>
+
+        <div className="w-full bg-white/20 h-2 rounded-full mt-3 overflow-hidden">
+          <div
+            className="bg-brand-400 h-full rounded-full transition-all duration-500"
+            style={{ width: `${percentage}%` }}
+          />
+        </div>
+
+        <div className="flex justify-between text-[11px] text-emerald-200 mt-1.5 font-medium">
+          <span>Tiêu hao trung bình: {averagePerSession} quả/buổi</span>
+          <span>Ước tính đủ: {estimatedSessions} buổi</span>
+        </div>
+      </div>
+
+      {/* Sub-tabs Switcher */}
+      <div className="bg-slate-200/90 p-1 rounded-2xl flex gap-1 text-xs font-bold shadow-inner">
+        <button
+          onClick={() => setShuttleSubTab('list')}
+          className={cn(
+            "flex-1 py-2 rounded-xl transition-all flex items-center justify-center gap-1.5 active:scale-95",
+            shuttleSubTab === 'list'
+              ? "bg-white text-emerald-950 shadow-sm font-bold"
+              : "text-slate-500 hover:text-slate-800 font-semibold"
+          )}
+        >
+          <Layers className="w-3.5 h-3.5 text-brand-600" />
+          <span>Loại cầu</span>
+        </button>
+
+        <button
+          onClick={() => setShuttleSubTab('receipts')}
+          className={cn(
+            "flex-1 py-2 rounded-xl transition-all flex items-center justify-center gap-1.5 active:scale-95",
+            shuttleSubTab === 'receipts'
+              ? "bg-white text-emerald-950 shadow-sm font-bold"
+              : "text-slate-500 hover:text-slate-800 font-semibold"
+          )}
+        >
+          <ReceiptText className="w-3.5 h-3.5" />
+          <span>Lịch sử nhập</span>
+        </button>
+      </div>
+
+      {/* Subscreens */}
+      {shuttleSubTab === 'list' ? <ShuttleListSubscreen /> : <ShuttleReceiptsSubscreen />}
+    </section>
+  );
+};
