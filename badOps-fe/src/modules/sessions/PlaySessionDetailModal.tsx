@@ -175,22 +175,24 @@ export const PlaySessionDetailModal: React.FC = () => {
           {/* Row 2: Court Configuration List */}
           <div className="space-y-1.5 pt-1">
             <div className="flex justify-between items-center">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
                 <LayoutGrid className="w-3.5 h-3.5 text-brand-600" /> Sân Thi Đấu
-                <span className="text-[10px] font-semibold text-slate-400 bg-slate-100 px-1.5 py-0.2 rounded ml-1">
-                  {session.courts.length} sân
-                </span>
               </span>
 
-              {!isReadOnly && (
-                <button
-                  type="button"
-                  onClick={() => setIsAddCourtOpen(!isAddCourtOpen)}
-                  className="text-[11px] font-bold text-brand-600 hover:text-brand-700 bg-brand-50 hover:bg-brand-100 px-2 py-0.5 rounded-lg transition active:scale-95 flex items-center gap-1"
-                >
-                  <Plus className="w-3 h-3" /> Thêm sân
-                </button>
-              )}
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs text-slate-500 font-medium">
+                  {session.courts.length} sân
+                </span>
+                {!isReadOnly && (
+                  <button
+                    type="button"
+                    onClick={() => setIsAddCourtOpen(!isAddCourtOpen)}
+                    className="text-[11px] font-bold text-brand-600 hover:text-brand-700 bg-brand-50 hover:bg-brand-100 px-2.5 py-1 rounded-lg transition active:scale-95 flex items-center gap-1"
+                  >
+                    <Plus className="w-3 h-3" /> Thêm sân
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Inline Add Court Form */}
@@ -462,7 +464,7 @@ export const PlaySessionDetailModal: React.FC = () => {
           )}
 
           {/* List of Shuttles Used */}
-          <div className="space-y-1.5 bg-slate-50 p-2 rounded-xl border border-slate-100">
+          <div className="space-y-1.5 bg-slate-50 p-2 rounded-xl border border-slate-100 max-h-[128px] overflow-y-auto">
             {session.shuttlesUsed.length === 0 ? (
               <div className="text-center py-2 text-slate-400 italic text-[11px]">
                 Chưa sử dụng quả cầu nào
@@ -642,7 +644,7 @@ export const PlaySessionDetailModal: React.FC = () => {
           )}
 
           {/* List of Members */}
-          <div className="space-y-1.5 bg-slate-50 p-2 rounded-xl border border-slate-100 divide-y divide-slate-100">
+          <div className="space-y-1.5 bg-slate-50 p-2 rounded-xl border border-slate-100 divide-y divide-slate-100 max-h-[200px] overflow-y-auto">
             {session.members.length === 0 ? (
               <div className="text-center py-2 text-slate-400 italic text-[11px]">
                 Chưa có thành viên nào trong phiên này
@@ -747,31 +749,41 @@ export const PlaySessionDetailModal: React.FC = () => {
             )}
 
             {!isReadOnly ? (
-              <Button
-                onClick={() => transitionSessionStatus(session.id)}
-                className={`flex-1 py-2.5 text-xs font-bold text-white shadow-md flex items-center justify-center gap-1.5 ${
-                  session.status === 'IN_PROGRESS'
-                    ? 'bg-amber-600 hover:bg-amber-700 shadow-amber-500/20'
-                    : 'bg-brand-600 hover:bg-brand-700 shadow-brand-500/25'
-                }`}
-              >
-                {session.status === 'IN_PROGRESS' ? (
-                  <>
-                    <Flag className="w-3.5 h-3.5" />
-                    <span>Kết thúc & tính tiền</span>
-                  </>
-                ) : session.status === 'UPCOMING' || session.status === 'READY' ? (
-                  <>
-                    <Play className="w-3.5 h-3.5" />
-                    <span>Bắt đầu đánh</span>
-                  </>
-                ) : (
-                  <>
-                    <CheckCheck className="w-3.5 h-3.5" />
-                    <span>Chốt thanh toán</span>
-                  </>
-                )}
-              </Button>
+              session.status === 'UPCOMING' ? (
+                <Button
+                  variant="secondary"
+                  onClick={closeSessionDetail}
+                  className="flex-1 py-2.5 text-xs font-bold"
+                >
+                  Đóng
+                </Button>
+              ) : (
+                <Button
+                  onClick={() => transitionSessionStatus(session.id)}
+                  className={`flex-1 py-2.5 text-xs font-bold text-white shadow-md flex items-center justify-center gap-1.5 ${
+                    session.status === 'IN_PROGRESS'
+                      ? 'bg-amber-600 hover:bg-amber-700 shadow-amber-500/20'
+                      : 'bg-brand-600 hover:bg-brand-700 shadow-brand-500/25'
+                  }`}
+                >
+                  {session.status === 'IN_PROGRESS' ? (
+                    <>
+                      <Flag className="w-3.5 h-3.5" />
+                      <span>Kết thúc & tính tiền</span>
+                    </>
+                  ) : session.status === 'READY' ? (
+                    <>
+                      <Play className="w-3.5 h-3.5" />
+                      <span>Bắt đầu đánh</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCheck className="w-3.5 h-3.5" />
+                      <span>Chốt thanh toán</span>
+                    </>
+                  )}
+                </Button>
+              )
             ) : (
               <Button
                 variant="secondary"
