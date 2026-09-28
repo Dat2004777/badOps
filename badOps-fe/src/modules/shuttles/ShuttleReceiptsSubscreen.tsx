@@ -1,18 +1,27 @@
 import React, { useState } from 'react';
-import { Calendar, ReceiptText } from 'lucide-react';
+import { Calendar, ReceiptText, Loader2 } from 'lucide-react';
 import { useBadOps } from '@/context/BadOpsContext';
 import { SearchInput } from '@/components/common/SearchInput';
-import { formatVND } from '@/utils/formatters';
+import { formatVND, formatDateOnly } from '@/utils/formatters';
+import { ShuttleReceipt } from '@/types';
 
 export const ShuttleReceiptsSubscreen: React.FC = () => {
-  const { receipts } = useBadOps();
+  const { receipts, shuttles, isLoadingReceipts } = useBadOps();
   const [searchTerm, setSearchTerm] = useState('');
 
-  const filteredReceipts = receipts.filter(
-    (r) =>
-      r.shuttleName.toLowerCase().includes(searchTerm.toLowerCase().trim()) ||
-      r.importDate.toLowerCase().includes(searchTerm.toLowerCase().trim())
-  );
+  const getShuttleName = (receipt: ShuttleReceipt) => {
+    if (receipt.shuttleName) return receipt.shuttleName;
+    const found = shuttles.find((s) => s.id === receipt.shuttleId);
+    return found ? found.shuttleName : `Cầu #${receipt.shuttleId}`;
+  };
+
+  const filteredReceipts = receipts.filter((r) => {
+    const term = searchTerm.toLowerCase().trim();
+    const nameMatch = getShuttleName(r).toLowerCase().includes(term);
+    const dateFormatted = formatDateOnly(r.importDate).toLowerCase();
+    const rawDate = (r.importDate || '').toLowerCase();
+    return nameMatch || dateFormatted.includes(term) || rawDate.includes(term);
+  });
 
   return (
     <div className="space-y-3">
@@ -31,32 +40,44 @@ export const ShuttleReceiptsSubscreen: React.FC = () => {
         </span>
       </div>
 
-      {filteredReceipts.length === 0 ? (
+      {isLoadingReceipts && filteredReceipts.length === 0 ? (
+        <div className="text-center py-10 bg-white rounded-2xl border border-slate-200 flex flex-col items-center justify-center">
+          <Loader2 className="w-8 h-8 text-brand-600 animate-spin mb-2" />
+          <p className="text-xs text-slate-500 font-semibold">
+            Đang tải danh sách phiếu nhập...
+          </p>
+        </div>
+      ) : filteredReceipts.length === 0 ? (
         <div className="text-center py-10 bg-white rounded-2xl border border-slate-200">
           <ReceiptText className="w-8 h-8 text-slate-300 mx-auto mb-2" />
           <p className="text-xs text-slate-500 font-semibold">
-            Không tìm thấy phiếu nhập phù hợp
+            {searchTerm.trim() ? 'Không tìm thấy phiếu nhập phù hợp' : 'Chưa có phiếu nhập cầu nào'}
           </p>
+          {!searchTerm.trim() && (
+            <p className="text-[11px] text-slate-400 mt-1">
+              Bấm nút <span className="font-bold text-brand-600">+</span> góc phải trên cùng để lập phiếu nhập
+            </p>
+          )}
         </div>
       ) : (
         <div className="space-y-3">
           {filteredReceipts.map((receipt) => {
-            const pieceCost = Math.round(receipt.tubePrice / 12);
+            const pieceCost = receipt.pieceCost || Math.round(receipt.tubePrice / 12);
             const totalAmount = receipt.totalAmount || receipt.tubeQuantity * receipt.tubePrice;
 
             return (
               <div
                 key={receipt.id}
-                className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm space-y-2.5"
+                className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm space-y-2.5 hover:border-slate-300 transition"
               >
                 <div className="flex justify-between items-start">
                   <div>
                     <span className="text-sm font-extrabold text-slate-800">
-                      {receipt.shuttleName}
+                      {getShuttleName(receipt)}
                     </span>
                     <div className="text-[11px] text-slate-400 mt-1 flex items-center gap-1.5">
                       <Calendar className="w-3 h-3" />
-                      <span>{receipt.importDate}</span>
+                      <span>{formatDateOnly(receipt.importDate)}</span>
                     </div>
                   </div>
                   <div className="text-right">
@@ -73,7 +94,7 @@ export const ShuttleReceiptsSubscreen: React.FC = () => {
                     <span className="font-bold text-slate-800">{receipt.tubeQuantity} ống</span>
                   </div>
                   <div className="flex flex-col">
-                    <span className="text-[10px] text-slate-400 font-medium">Tiền nhập:</span>
+                    <span className="text-[10px] text-slate-400 font-medium">Đơn giá ống:</span>
                     <span className="font-bold text-slate-700">{formatVND(receipt.tubePrice)}</span>
                   </div>
                   <div className="flex flex-col items-end">

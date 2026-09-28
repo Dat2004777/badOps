@@ -10,13 +10,13 @@ import {
   SessionCourtItem,
 } from '@/types';
 import {
-  INITIAL_RECEIPTS,
   INITIAL_SESSIONS,
 } from '@/utils/initialData';
 import { ToastType } from '@/components/ui/toast';
 import { memberApi } from '@/services/memberApi';
 import { courtApi } from '@/services/courtApi';
 import { shuttleApi } from '@/services/shuttleApi';
+import { shuttleReceiptApi } from '@/services/shuttleReceiptApi';
 
 interface ToastState {
   message: string | null;
@@ -114,9 +114,11 @@ interface BadOpsContextType {
   createReceipt: (data: {
     shuttleId: number;
     tubeQuantity: number;
-    tubePrice: number;
+    totalAmount: number;
     importDate: string;
-  }) => void;
+  }) => Promise<void>;
+  refreshReceipts: () => Promise<void>;
+  isLoadingReceipts: boolean;
 
   // Helper
   getCourtName: (courtId: number) => string;
@@ -220,7 +222,8 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [isLoadingMembers, setIsLoadingMembers] = useState(false);
   const [shuttles, setShuttles] = useState<Shuttle[]>([]);
   const [isLoadingShuttles, setIsLoadingShuttles] = useState(false);
-  const [receipts, setReceipts] = useState<ShuttleReceipt[]>(() => loadFromStorage('receipts', INITIAL_RECEIPTS));
+  const [receipts, setReceipts] = useState<ShuttleReceipt[]>([]);
+  const [isLoadingReceipts, setIsLoadingReceipts] = useState(false);
   const [sessions, setSessions] = useState<PlaySession[]>(() => loadFromStorage('sessions', INITIAL_SESSIONS));
 
   const [activeTab, setActiveTab] = useState<MainTabType>('booking');
@@ -277,19 +280,32 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   };
 
+  const refreshReceipts = async () => {
+    try {
+      setIsLoadingReceipts(true);
+      const data = await shuttleReceiptApi.getAll();
+      setReceipts(data);
+    } catch (err: any) {
+      console.error('Lỗi tải danh sách phiếu nhập từ BE:', err);
+    } finally {
+      setIsLoadingReceipts(false);
+    }
+  };
+
   useEffect(() => {
     try {
       localStorage.removeItem(STORAGE_PREFIX + 'members');
       localStorage.removeItem(STORAGE_PREFIX + 'courts');
       localStorage.removeItem(STORAGE_PREFIX + 'shuttles');
+      localStorage.removeItem(STORAGE_PREFIX + 'receipts');
     } catch {}
     refreshMembers();
     refreshCourts();
     refreshShuttles();
+    refreshReceipts();
   }, []);
 
   // Sync to storage
-  useEffect(() => saveToStorage('receipts', receipts), [receipts]);
   useEffect(() => saveToStorage('sessions', sessions), [sessions]);
 
   const showToast = (message: string, type: ToastType = 'success') => {
@@ -922,52 +938,33 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   // --- RECEIPTS ---
-  const createReceipt = ({
+  const createReceipt = async ({
     shuttleId,
     tubeQuantity,
-    tubePrice,
+    totalAmount,
     importDate,
   }: {
     shuttleId: number;
     tubeQuantity: number;
-    tubePrice: number;
+    totalAmount: number;
     importDate: string;
   }) => {
-    const shuttle = shuttles.find((s) => s.id === shuttleId);
-    if (!shuttle) return;
-
-    const pieceCost = Math.round(tubePrice / 12);
-    const totalAmount = tubeQuantity * tubePrice;
-
-    const parts = (importDate || new Date().toISOString().split('T')[0]).split('-');
-    const formattedDate = `${parts[2]}/${parts[1]}/${parts[0]}`;
-
-    // Update shuttle inventory & buy price
-    setShuttles((prev) =>
-      prev.map((s) => {
-        if (s.id !== shuttleId) return s;
-        return {
-          ...s,
-          remainingQuantity: s.remainingQuantity + tubeQuantity * 12,
-          pieceCostPrice: pieceCost,
-        };
-      })
-    );
-
-    const newReceipt: ShuttleReceipt = {
-      id: Date.now(),
-      shuttleId,
-      shuttleName: shuttle.shuttleName,
-      tubeQuantity,
-      tubePrice,
-      pieceCost,
-      totalAmount,
-      importDate: formattedDate,
-    };
-
-    setReceipts((prev) => [newReceipt, ...prev]);
-    setIsNewReceiptModalOpen(false);
-    showToast('Đã lưu phiếu nhập cầu!');
+    try {
+      const newReceipt = await shuttleReceiptApi.create({
+        shuttleId,
+        tubeQuantity,
+        totalAmount,
+        importDate: new Date(importDate).toISOString(),
+      });
+      setReceipts((prev) => [newReceipt, ...prev]);
+      await refreshShuttles();
+      setIsNewReceiptModalOpen(false);
+      showToast('Đã lưu phiếu nhập cầu!');
+    } catch (err: any) {
+      console.error('Error creating receipt:', err);
+      showToast(err.message || 'Lỗi khi tạo phiếu nhập cầu!', 'error');
+      throw err;
+    }
   };
 
   return (
@@ -1036,6 +1033,8 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         refreshShuttles,
         isLoadingShuttles,
         createReceipt,
+        refreshReceipts,
+        isLoadingReceipts,
         getCourtName,
         getSessionCourtsDisplay,
       }}

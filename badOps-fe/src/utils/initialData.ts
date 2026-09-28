@@ -6,11 +6,7 @@ export const INITIAL_MEMBERS: Member[] = [];
 
 export const INITIAL_SHUTTLES: Shuttle[] = [];
 
-export const INITIAL_RECEIPTS: ShuttleReceipt[] = [
-  { id: 1, shuttleId: 1, shuttleName: "Yonex Aerosensa 50", tubeQuantity: 4, tubePrice: 288000, pieceCost: 24000, totalAmount: 1152000, importDate: "25/09/2026" },
-  { id: 2, shuttleId: 2, shuttleName: "Vina Star Đỏ", tubeQuantity: 6, tubePrice: 240000, pieceCost: 20000, totalAmount: 1440000, importDate: "20/09/2026" },
-  { id: 3, shuttleId: 3, shuttleName: "Ba Sao PRO", tubeQuantity: 4, tubePrice: 216000, pieceCost: 18000, totalAmount: 864000, importDate: "12/09/2026" },
-];
+export const INITIAL_RECEIPTS: ShuttleReceipt[] = [];
 
 export const INITIAL_SESSIONS: PlaySession[] = [
   {
