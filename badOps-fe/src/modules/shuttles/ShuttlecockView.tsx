@@ -10,8 +10,8 @@ export const ShuttlecockView: React.FC = () => {
 
   const totalShuttles = shuttles.reduce((sum, s) => sum + (s.remainingQuantity || 0), 0);
   const estimatedTubes = (totalShuttles / 12).toFixed(1).replace('.0', '');
-  const averagePerSession = 4;
-  const estimatedSessions = Math.floor(totalShuttles / averagePerSession);
+  // const averagePerSession = 4;
+  // const estimatedSessions = Math.floor(totalShuttles / averagePerSession);
   const TARGET_STOCK = 48; // Ngưỡng kho tiêu chuẩn 48 quả (4 ống), ngưỡng cảnh báo là 24 quả (50%)
   const percentage = Math.min(100, Math.round((totalShuttles / TARGET_STOCK) * 100));
 
