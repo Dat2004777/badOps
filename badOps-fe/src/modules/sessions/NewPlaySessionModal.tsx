@@ -148,7 +148,7 @@ export const NewPlaySessionModal: React.FC = () => {
     (sum, s) => sum + s.quantity * s.pricePerPiece,
     0
   );
-  const totalServiceFee = parseInt(cleanNumber(serviceFeeStr) || '0', 10);
+  const totalServiceFee = cleanNumber(serviceFeeStr);
   const grandTotal = totalCourtFee + totalShuttlecockFee + totalServiceFee;
 
   const totalMembersCount = selectedMembers.length;
@@ -177,7 +177,7 @@ export const NewPlaySessionModal: React.FC = () => {
       (c) => c.courtName.toLowerCase() === trimmed.toLowerCase()
     );
 
-    const rate = parseInt(cleanNumber(newCourtRate) || '0', 10) || (matched ? matched.pricePerHour : 120000);
+    const rate = cleanNumber(newCourtRate) || (matched ? matched.pricePerHour : 120000);
 
     if (matched) {
       if (selectedCourts.some((c) => c.courtId === matched.id)) return;
@@ -334,7 +334,7 @@ export const NewPlaySessionModal: React.FC = () => {
 
   const handleServiceFeeChange = (val: string) => {
     const raw = cleanNumber(val);
-    setServiceFeeStr(raw ? parseInt(raw, 10).toLocaleString('vi-VN') : '0');
+    setServiceFeeStr(raw ? raw.toLocaleString('vi-VN') : '0');
   };
 
   const handleSave = async () => {
@@ -485,9 +485,9 @@ export const NewPlaySessionModal: React.FC = () => {
                     <input
                       type="text"
                       inputMode="numeric"
-                      value={parseInt(cleanNumber(newCourtRate) || '0', 10).toLocaleString('vi-VN')}
+                      value={cleanNumber(newCourtRate).toLocaleString('vi-VN')}
                       onFocus={(e) => e.target.select()}
-                      onChange={(e) => setNewCourtRate(cleanNumber(e.target.value))}
+                      onChange={(e) => setNewCourtRate(e.target.value.replace(/[^\d]/g, ''))}
                       className="w-full bg-white text-slate-800 font-bold text-xs p-1.5 pr-6 rounded-lg border border-slate-200 focus:outline-none focus:ring-1 focus:ring-brand-500"
                     />
                     <span className="absolute right-2 text-[10px] font-bold text-slate-400 pointer-events-none">
@@ -543,7 +543,7 @@ export const NewPlaySessionModal: React.FC = () => {
                             value={court.pricePerHour.toLocaleString('vi-VN')}
                             onFocus={(e) => e.target.select()}
                             onChange={(e) => {
-                              const raw = parseInt(cleanNumber(e.target.value) || '0', 10);
+                              const raw = cleanNumber(e.target.value);
                               handleUpdateCourtRate(idx, raw);
                             }}
                             className="w-full bg-white text-slate-800 font-extrabold text-right pl-1.5 pr-7 py-0.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-brand-500 shadow-inner text-xs transition"
@@ -630,7 +630,7 @@ export const NewPlaySessionModal: React.FC = () => {
                     type="text"
                     inputMode="numeric"
                     value={newShuttleQty}
-                    onChange={(e) => setNewShuttleQty(cleanNumber(e.target.value))}
+                    onChange={(e) => setNewShuttleQty(e.target.value.replace(/[^\d]/g, ''))}
                     className="w-full bg-white border border-slate-200 text-slate-800 rounded-lg p-1.5 text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-brand-500"
                   />
                 </div>
@@ -686,7 +686,7 @@ export const NewPlaySessionModal: React.FC = () => {
                           value={item.quantity}
                           onFocus={(e) => e.target.select()}
                           onChange={(e) =>
-                            handleSetShuttleQtyDirect(idx, parseInt(cleanNumber(e.target.value) || '1', 10))
+                            handleSetShuttleQtyDirect(idx, cleanNumber(e.target.value) || 1)
                           }
                           className="w-8 min-w-[32px] text-center font-bold text-xs bg-transparent border-x border-slate-200 focus:outline-none"
                         />
@@ -708,7 +708,7 @@ export const NewPlaySessionModal: React.FC = () => {
                           value={item.pricePerPiece.toLocaleString('vi-VN')}
                           onFocus={(e) => e.target.select()}
                           onChange={(e) => {
-                            const raw = parseInt(cleanNumber(e.target.value) || '0', 10);
+                            const raw = cleanNumber(e.target.value);
                             handleUpdateShuttleUnitPrice(idx, raw);
                           }}
                           className="w-full bg-white text-slate-800 font-extrabold text-right pl-1.5 pr-7 py-0.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-brand-500 shadow-inner text-xs transition"

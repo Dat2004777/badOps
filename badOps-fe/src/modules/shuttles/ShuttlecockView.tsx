@@ -44,10 +44,10 @@ export const ShuttlecockView: React.FC = () => {
           />
         </div>
 
-        {/* <div className="flex justify-between text-[11px] text-emerald-200 mt-1.5 font-medium">
+        <div className="flex justify-between text-[11px] text-emerald-200 mt-1.5 font-medium">
           <span>Tiêu hao trung bình: {averagePerSession} quả/buổi</span>
           <span>Ước tính đủ: {estimatedSessions} buổi</span>
-        </div> */}
+        </div>
       </div>
 
       {/* Sub-tabs Switcher */}

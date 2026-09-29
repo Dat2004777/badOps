@@ -423,11 +423,22 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
       if (data.courts && data.courts.length > 0) {
         for (const c of data.courts) {
-          if (!seenCourtIds.has(c.courtId)) {
-            seenCourtIds.add(c.courtId);
+          let courtId = c.courtId;
+          let rate = c.pricePerHour;
+          if (courtId <= 0) {
+            let matched = courts.find((existing) => existing.courtName.toLowerCase() === c.courtName.toLowerCase().trim());
+            if (!matched) {
+              matched = await courtApi.create(c.courtName.trim(), rate || 120000);
+              setCourts((prev) => [...prev, matched!]);
+            }
+            courtId = matched.id;
+            rate = matched.pricePerHour;
+          }
+          if (!seenCourtIds.has(courtId)) {
+            seenCourtIds.add(courtId);
             courtsPayload.push({
-              courtId: c.courtId,
-              pricePerHour: c.pricePerHour,
+              courtId,
+              pricePerHour: rate,
             });
           }
         }
@@ -435,10 +446,11 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         for (const name of data.courtNames) {
           let matched = courts.find((c) => c.courtName.toLowerCase() === name.toLowerCase().trim());
           if (!matched) {
-            matched = await courtApi.create(name.trim(), 120000);
-            setCourts((prev) => [...prev, matched]);
+            const created = await courtApi.create(name.trim(), 120000);
+            matched = created;
+            setCourts((prev) => [...prev, created]);
           }
-          if (!seenCourtIds.has(matched.id)) {
+          if (matched && !seenCourtIds.has(matched.id)) {
             seenCourtIds.add(matched.id);
             courtsPayload.push({
               courtId: matched.id,
