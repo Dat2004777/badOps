@@ -33,8 +33,6 @@ export const PlaySessionDetailModal: React.FC = () => {
     courts: clubCourts,
     members: clubMembers,
     shuttles,
-    getSessionCourtsDisplay,
-    updateSessionNote,
     updateSessionCourtRate,
     addCourtToSession,
     removeCourtFromSession,
@@ -50,6 +48,7 @@ export const PlaySessionDetailModal: React.FC = () => {
     removeMemberFromSession,
     transitionSessionStatus,
     cancelSession,
+    saveSessionDetail,
   } = useBadOps();
 
   const session = sessions.find((s) => s.id === selectedSessionId);
@@ -90,7 +89,7 @@ export const PlaySessionDetailModal: React.FC = () => {
   if (!session) return null;
 
   const isReadOnly = session.status === 'COMPLETED' || session.status === 'CANCELLED';
-  const courtsDisplay = getSessionCourtsDisplay(session);
+  const courtsDisplay = session.courts.map((c) => c.courtName).join(', ') || 'sân';
   const dateStr = formatDateDisplay(session.startTime);
   const timeRange = formatTimeRange(session.startTime, session.endTime);
   const statusMeta = getStatusMeta(session.status);
@@ -115,9 +114,8 @@ export const PlaySessionDetailModal: React.FC = () => {
     setIsDirty(true);
   };
 
-  const handleSaveDetail = () => {
-    updateSessionNote(session.id, note.trim());
-    updateSessionServiceFee(session.id, cleanNumber(serviceFeeStr));
+  const handleSaveDetail = async () => {
+    await saveSessionDetail(session.id, note.trim(), cleanNumber(serviceFeeStr));
     setIsDirty(false);
   };
 
@@ -172,7 +170,37 @@ export const PlaySessionDetailModal: React.FC = () => {
             </div>
           </div>
 
-          {/* Row 2: Court Configuration List */}
+          {/* Row 2: Time range & Member count */}
+          <div className="flex items-center gap-2 text-xs text-slate-500 pt-0.5">
+            <span className="flex items-center gap-1 font-semibold text-slate-700">
+              <Clock className="w-3.5 h-3.5 text-brand-600" />
+              {timeRange}
+            </span>
+            <span className="text-slate-300">•</span>
+            <span className="flex items-center gap-1 font-medium text-slate-600">
+              <Users className="w-3.5 h-3.5 text-slate-400" />
+              {totalMembersCount} người
+            </span>
+          </div>
+
+          {/* Row 3: Note Input */}
+          <div className="flex items-center gap-1.5 pt-0.5">
+            <StickyNote className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+            <input
+              type="text"
+              value={note}
+              disabled={isReadOnly}
+              onChange={(e) => handleNoteChange(e.target.value)}
+              placeholder="Thêm ghi chú"
+              className={
+                isReadOnly
+                  ? 'w-full text-[11px] text-slate-500 bg-slate-100 border border-slate-200 rounded-lg px-2 py-1 cursor-not-allowed italic font-medium'
+                  : 'w-full text-[11px] text-slate-700 bg-amber-50/60 border border-amber-200/80 rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-brand-500 transition placeholder:italic font-medium'
+              }
+            />
+          </div>
+
+          {/* Row 4: Court Configuration List */}
           <div className="space-y-1.5 pt-1">
             <div className="flex justify-between items-center">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
@@ -294,93 +322,11 @@ export const PlaySessionDetailModal: React.FC = () => {
               ))}
             </div>
           </div>
-
-          {/* Row 3: Time range & Member count */}
-          <div className="flex items-center gap-2 text-xs text-slate-500 pt-0.5">
-            <span className="flex items-center gap-1 font-semibold text-slate-700">
-              <Clock className="w-3.5 h-3.5 text-brand-600" />
-              {timeRange}
-            </span>
-            <span className="text-slate-300">•</span>
-            <span className="flex items-center gap-1 font-medium text-slate-600">
-              <Users className="w-3.5 h-3.5 text-slate-400" />
-              {totalMembersCount} người
-            </span>
-          </div>
-
-          {/* Row 4: Note Input */}
-          <div className="flex items-center gap-1.5 pt-1">
-            <StickyNote className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-            <input
-              type="text"
-              value={note}
-              disabled={isReadOnly}
-              onChange={(e) => handleNoteChange(e.target.value)}
-              placeholder="Thêm ghi chú"
-              className={
-                isReadOnly
-                  ? 'w-full text-[11px] text-slate-500 bg-slate-100 border border-slate-200 rounded-lg px-2 py-1 cursor-not-allowed italic font-medium'
-                  : 'w-full text-[11px] text-slate-700 bg-amber-50/60 border border-amber-200/80 rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-brand-500 transition placeholder:italic font-medium'
-              }
-            />
-          </div>
         </div>
       </DialogHeader>
 
       {/* Scrollable Content */}
       <DialogContent>
-        {/* Cost Breakdown Card */}
-        <div className="bg-gradient-to-br from-emerald-50/90 via-teal-50/60 to-emerald-50/40 p-3.5 rounded-2xl border border-emerald-200/90 shadow-sm space-y-2.5">
-          <div className="flex justify-between items-center pb-2 border-b border-emerald-200/70">
-            <span className="text-emerald-950 font-bold text-xs flex items-center gap-1.5">
-              <Receipt className="w-3.5 h-3.5 text-brand-600" />
-              Tổng hóa đơn:
-            </span>
-            <span className="text-base font-black text-brand-700">
-              {formatVND(session.grandTotal)}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2 text-[11px]">
-            <div className="bg-white/80 p-2 rounded-xl border border-emerald-100">
-              <span className="text-slate-400 block text-[10px] font-medium">Tiền sân ({session.courts.length} sân):</span>
-              <span className="font-extrabold text-slate-800">
-                {formatVND(session.totalCourtFee)}
-              </span>
-            </div>
-
-            <div className="bg-white/80 p-2 rounded-xl border border-emerald-100">
-              <span className="text-slate-400 block text-[10px] font-medium">Tiền cầu:</span>
-              <span className="font-extrabold text-emerald-700">
-                {formatVND(session.totalShuttlecockFee)}
-              </span>
-            </div>
-
-            <div className="bg-white/80 p-2 rounded-xl border border-emerald-100">
-              <span className="text-slate-400 block text-[10px] font-medium">Dịch vụ / Nước:</span>
-              <div className="relative flex items-center mt-0.5">
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={serviceFeeStr}
-                  disabled={isReadOnly}
-                  onFocus={(e) => e.target.select()}
-                  onChange={(e) => handleServiceFeeChange(e.target.value)}
-                  onBlur={() => updateSessionServiceFee(session.id, cleanNumber(serviceFeeStr))}
-                  className={
-                    isReadOnly
-                      ? 'w-full bg-slate-100 border border-slate-200 text-slate-500 font-extrabold text-right pl-1.5 pr-4 py-0.5 rounded cursor-not-allowed text-xs'
-                      : 'w-full bg-white text-slate-800 font-extrabold text-right pl-1.5 pr-4 py-0.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-brand-500 shadow-inner text-xs transition'
-                  }
-                />
-                <span className="absolute right-1 text-[10px] font-bold text-slate-400 pointer-events-none select-none">
-                  đ
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-
         {/* Section: Cầu Đã Dùng */}
         <div className="space-y-2">
           <div className="flex justify-between items-center">
@@ -568,6 +514,9 @@ export const PlaySessionDetailModal: React.FC = () => {
             </span>
 
             <div className="flex items-center gap-1.5">
+              <span className="text-xs text-slate-500 font-medium">
+                {totalMembersCount} người
+              </span>
               <span
                 className={`text-[10px] font-bold px-2 py-0.5 rounded-md border transition-colors ${
                   paidMembersCount === totalMembersCount && totalMembersCount > 0
@@ -644,42 +593,47 @@ export const PlaySessionDetailModal: React.FC = () => {
           )}
 
           {/* List of Members */}
-          <div className="space-y-1.5 bg-slate-50 p-2 rounded-xl border border-slate-100 divide-y divide-slate-100 max-h-[200px] overflow-y-auto">
+          <div className="space-y-1.5 bg-slate-50 p-2 rounded-xl border border-slate-100 max-h-[220px] overflow-y-auto">
             {session.members.length === 0 ? (
               <div className="text-center py-2 text-slate-400 italic text-[11px]">
                 Chưa có thành viên nào trong phiên này
               </div>
             ) : (
               session.members.map((member, idx) => (
-                <div key={member.id || idx} className="p-2 flex justify-between items-center gap-2">
+                <div
+                  key={member.id || idx}
+                  className="flex justify-between items-center bg-white p-2 rounded-xl border border-slate-200/80 gap-2"
+                >
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-bold text-slate-900 text-xs truncate">
-                        {member.fullName}
-                      </span>
+                    <span className="font-bold text-slate-900 text-xs block truncate">
+                      {member.fullName}
+                    </span>
+                    <div className="flex items-center gap-1.5 mt-1">
+                      {isReadOnly ? (
+                        <span className="text-[10px] text-slate-400 italic truncate block">
+                          {member.note || 'Không có ghi chú'}
+                        </span>
+                      ) : (
+                        <div className="relative flex items-center w-full max-w-[200px]">
+                          <input
+                            type="text"
+                            defaultValue={member.note || ''}
+                            placeholder="Ghi chú"
+                            onBlur={(e) => updateMemberNoteInSession(session.id, idx, e.target.value)}
+                            className="w-full bg-slate-50 hover:bg-white focus:bg-white text-slate-700 text-[10px] font-medium pl-1.5 pr-2 py-0.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-brand-500 placeholder:italic transition"
+                          />
+                        </div>
+                      )}
                     </div>
-                    {isReadOnly ? (
-                      <p className="text-[10px] text-slate-400 italic mt-0.5 truncate">
-                        {member.note || 'Không có ghi chú'}
-                      </p>
-                    ) : (
-                      <input
-                        type="text"
-                        defaultValue={member.note || ''}
-                        placeholder="Thêm ghi chú"
-                        onBlur={(e) => updateMemberNoteInSession(session.id, idx, e.target.value)}
-                        className="w-full text-[10px] text-slate-500 bg-transparent border-b border-transparent hover:border-slate-200 focus:border-brand-500 focus:bg-white focus:outline-none px-0.5 py-0.5 mt-0.5 placeholder:italic"
-                      />
-                    )}
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="font-bold text-xs text-slate-800">
+                    <span className="font-extrabold text-xs text-brand-700">
                       {formatVND(member.amount)}
                     </span>
                     {isReadOnly ? (
                       <span
-                        className={`px-2.5 py-1 rounded-md text-[10px] font-bold ${
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
                           member.isPaid
                             ? 'bg-emerald-100/90 text-emerald-800 border border-emerald-200/80'
                             : 'bg-amber-100/90 text-amber-800 border border-amber-200/80'
@@ -691,7 +645,7 @@ export const PlaySessionDetailModal: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => toggleMemberPaidStatus(session.id, idx)}
-                        className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition active:scale-95 ${
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition active:scale-95 ${
                           member.isPaid
                             ? 'bg-emerald-100/90 text-emerald-800 border border-emerald-200/80'
                             : 'bg-amber-100/90 text-amber-800 border border-amber-200/80'
@@ -715,6 +669,58 @@ export const PlaySessionDetailModal: React.FC = () => {
                 </div>
               ))
             )}
+          </div>
+        </div>
+
+        {/* Cost Breakdown Card */}
+        <div className="bg-gradient-to-br from-emerald-50/90 via-teal-50/60 to-emerald-50/40 p-3.5 rounded-2xl border border-emerald-200/90 shadow-sm space-y-2.5">
+          <div className="flex justify-between items-center pb-2 border-b border-emerald-200/70">
+            <span className="text-emerald-950 font-bold text-xs flex items-center gap-1.5">
+              <Receipt className="w-3.5 h-3.5 text-brand-600" />
+              Tổng hóa đơn:
+            </span>
+            <span className="text-base font-black text-brand-700">
+              {formatVND(session.grandTotal)}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 text-[11px]">
+            <div className="bg-white/80 p-2 rounded-xl border border-emerald-100">
+              <span className="text-slate-400 block text-[10px] font-medium">Tiền sân ({session.courts.length} sân):</span>
+              <span className="font-extrabold text-slate-800">
+                {formatVND(session.totalCourtFee)}
+              </span>
+            </div>
+
+            <div className="bg-white/80 p-2 rounded-xl border border-emerald-100">
+              <span className="text-slate-400 block text-[10px] font-medium">Tiền cầu:</span>
+              <span className="font-extrabold text-emerald-700">
+                {formatVND(session.totalShuttlecockFee)}
+              </span>
+            </div>
+
+            <div className="bg-white/80 p-2 rounded-xl border border-emerald-100">
+              <span className="text-slate-400 block text-[10px] font-medium">Dịch vụ / Nước:</span>
+              <div className="relative flex items-center mt-0.5">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={serviceFeeStr}
+                  disabled={isReadOnly}
+                  onFocus={(e) => e.target.select()}
+                  onChange={(e) => handleServiceFeeChange(e.target.value)}
+                  onBlur={() => updateSessionServiceFee(session.id, cleanNumber(serviceFeeStr))}
+                  className={
+                    isReadOnly
+                      ? 'w-full bg-slate-100 border border-slate-200 text-slate-500 font-extrabold text-right pl-1.5 pr-4 py-0.5 rounded cursor-not-allowed text-xs'
+                      : 'w-full bg-white text-slate-800 font-extrabold text-right pl-1.5 pr-4 py-0.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-brand-500 shadow-inner text-xs transition'
+                  }
+                />
+                <span className="absolute right-1 text-[10px] font-bold text-slate-400 pointer-events-none select-none">
+                  đ
+                </span>
+              </div>
+            </div>
           </div>
         </div>
       </DialogContent>

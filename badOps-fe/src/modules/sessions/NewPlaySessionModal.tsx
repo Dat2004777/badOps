@@ -1,353 +1,957 @@
 import React, { useState, useEffect } from 'react';
-import { CalendarPlus, Plus, X } from 'lucide-react';
+import {
+  Clock,
+  Users,
+  StickyNote,
+  Receipt,
+  Flame,
+  Plus,
+  Trash2,
+  LayoutGrid,
+} from 'lucide-react';
 import { Dialog, DialogHeader, DialogContent, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { useBadOps } from '@/context/BadOpsContext';
-import { formatVND } from '@/utils/formatters';
+import { cleanNumber, formatVND } from '@/utils/formatters';
+
+interface SelectedCourtItem {
+  courtId: number;
+  courtName: string;
+  pricePerHour: number;
+}
+
+interface SelectedShuttleItem {
+  shuttleId: number;
+  shuttleName: string;
+  quantity: number;
+  pricePerPiece: number;
+}
+
+interface SelectedMemberItem {
+  memberId?: number;
+  guestName?: string;
+  fullName: string;
+  isPaid: boolean;
+  note?: string;
+}
 
 export const NewPlaySessionModal: React.FC = () => {
   const {
     isNewSessionModalOpen,
     closeNewSessionModal,
-    courts,
+    courts: clubCourts,
     members: clubMembers,
+    shuttles,
     createSession,
   } = useBadOps();
 
-  const [selectedCourts, setSelectedCourts] = useState<string[]>([]);
-  const [courtInput, setCourtInput] = useState('');
+  // Basic session details
+  const [date, setDate] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  });
   const [startTime, setStartTime] = useState('18:00');
   const [endTime, setEndTime] = useState('20:00');
-  const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [note, setNote] = useState('');
+  const [serviceFeeStr, setServiceFeeStr] = useState('0');
 
-  const [memberInput, setMemberInput] = useState('');
-  const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
+  // Selected entities
+  const [selectedCourts, setSelectedCourts] = useState<SelectedCourtItem[]>([]);
+  const [selectedShuttles, setSelectedShuttles] = useState<SelectedShuttleItem[]>([]);
+  const [selectedMembers, setSelectedMembers] = useState<SelectedMemberItem[]>([]);
 
+  // Inline forms state
+  const [isAddCourtOpen, setIsAddCourtOpen] = useState(false);
+  const [newCourtName, setNewCourtName] = useState('');
+  const [newCourtRate, setNewCourtRate] = useState('120000');
+
+  const [isAddShuttleOpen, setIsAddShuttleOpen] = useState(false);
+  const [newShuttleId, setNewShuttleId] = useState<number | ''>('');
+  const [newShuttleQty, setNewShuttleQty] = useState('1');
+
+  const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
+  const [newMemberName, setNewMemberName] = useState('');
+  const [newMemberNote, setNewMemberNote] = useState('');
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Initialize modal state on open
   useEffect(() => {
     if (isNewSessionModalOpen) {
-      setSelectedCourts(courts.length > 0 ? [courts[0].courtName] : []);
-      setCourtInput('');
+      const now = new Date();
+      const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      setDate(localDate);
       setStartTime('18:00');
       setEndTime('20:00');
-      setDate(new Date().toISOString().split('T')[0]);
       setNote('');
-      setMemberInput('');
-      setSelectedMembers(clubMembers.slice(0, 4).map((m) => m.fullName));
-    }
-  }, [isNewSessionModalOpen, courts, clubMembers]);
+      setServiceFeeStr('0');
+      setIsSubmitting(false);
 
-  // Calculate estimated court fee for all selected courts
+      // Default court: first active court if exists
+      if (clubCourts.length > 0) {
+        setSelectedCourts([
+          {
+            courtId: clubCourts[0].id,
+            courtName: clubCourts[0].courtName,
+            pricePerHour: clubCourts[0].pricePerHour,
+          },
+        ]);
+      } else {
+        setSelectedCourts([]);
+      }
+
+      // Default shuttles: empty
+      setSelectedShuttles([]);
+
+      // Default members: distinct club members (up to 4)
+      const seen = new Set<number>();
+      const initialMembers: SelectedMemberItem[] = [];
+      for (const m of clubMembers) {
+        if (!seen.has(m.id)) {
+          seen.add(m.id);
+          initialMembers.push({
+            memberId: m.id,
+            fullName: m.fullName,
+            isPaid: false,
+            note: '',
+          });
+          if (initialMembers.length >= 4) break;
+        }
+      }
+      setSelectedMembers(initialMembers);
+
+      // Reset inline forms
+      setIsAddCourtOpen(false);
+      setNewCourtName('');
+      setNewCourtRate('120000');
+      setIsAddShuttleOpen(false);
+      setNewShuttleId('');
+      setNewShuttleQty('1');
+      setIsAddMemberOpen(false);
+      setNewMemberName('');
+      setNewMemberNote('');
+    }
+  }, [isNewSessionModalOpen, clubCourts, clubMembers]);
+
+  // Duration in hours
   const [sH, sM] = startTime.split(':').map(Number);
   const [eH, eM] = endTime.split(':').map(Number);
-  let dur = eH + eM / 60 - (sH + sM / 60);
-  if (dur <= 0) dur = 2;
+  let dur = ((eH * 60 + (eM || 0)) - (sH * 60 + (sM || 0))) / 60;
+  if (isNaN(dur) || dur <= 0) dur = 1;
 
-  const totalHourlyRate = selectedCourts.reduce((sum, cName) => {
-    const matched = courts.find(
-      (c) => c.courtName.toLowerCase() === cName.toLowerCase().trim()
+  // Financial totals
+  const totalCourtFee = selectedCourts.reduce(
+    (sum, c) => sum + Math.round(dur * c.pricePerHour),
+    0
+  );
+  const totalShuttlecockFee = selectedShuttles.reduce(
+    (sum, s) => sum + s.quantity * s.pricePerPiece,
+    0
+  );
+  const totalServiceFee = parseInt(cleanNumber(serviceFeeStr) || '0', 10);
+  const grandTotal = totalCourtFee + totalShuttlecockFee + totalServiceFee;
+
+  const totalMembersCount = selectedMembers.length;
+  const perMemberShare = totalMembersCount > 0 ? Math.round(grandTotal / totalMembersCount) : 0;
+  const totalShuttlesCount = selectedShuttles.reduce((sum, item) => sum + item.quantity, 0);
+
+  // Available options to add
+  const availableCourtsToAdd = clubCourts.filter(
+    (c) => !selectedCourts.some((sc) => sc.courtId === c.id)
+  );
+
+  const availableClubMembers = clubMembers.filter(
+    (cm) =>
+      !selectedMembers.some(
+        (sm) => sm.memberId === cm.id || sm.fullName.toLowerCase() === cm.fullName.toLowerCase()
+      )
+  );
+
+  // Handlers for Courts
+  const handleConfirmAddCourt = () => {
+    const trimmed = newCourtName.trim();
+    if (!trimmed) return;
+
+    // Check if matching existing club court
+    const matched = clubCourts.find(
+      (c) => c.courtName.toLowerCase() === trimmed.toLowerCase()
     );
-    return sum + (matched ? matched.pricePerHour : 120000);
-  }, 0);
-  const estimatedCourtFee = Math.round(totalHourlyRate * dur);
 
-  const handleAddCourtTag = (nameToAdd?: string) => {
-    const val = (nameToAdd || courtInput).trim();
-    if (!val) return;
-    if (selectedCourts.some((c) => c.toLowerCase() === val.toLowerCase())) {
-      setCourtInput('');
-      return;
+    const rate = parseInt(cleanNumber(newCourtRate) || '0', 10) || (matched ? matched.pricePerHour : 120000);
+
+    if (matched) {
+      if (selectedCourts.some((c) => c.courtId === matched.id)) return;
+      setSelectedCourts((prev) => [
+        ...prev,
+        {
+          courtId: matched.id,
+          courtName: matched.courtName,
+          pricePerHour: rate,
+        },
+      ]);
+    } else {
+      // Temporarily use negative timestamp as placeholder courtId; BadOpsContext will resolve/create it
+      const tempId = -Date.now();
+      setSelectedCourts((prev) => [
+        ...prev,
+        {
+          courtId: tempId,
+          courtName: trimmed,
+          pricePerHour: rate,
+        },
+      ]);
     }
-    setSelectedCourts((prev) => [...prev, val]);
-    setCourtInput('');
+
+    setNewCourtName('');
+    setNewCourtRate('120000');
+    setIsAddCourtOpen(false);
   };
 
-  const handleRemoveCourtTag = (index: number) => {
+  const handleRemoveCourt = (index: number) => {
     setSelectedCourts((prev) => prev.filter((_, idx) => idx !== index));
   };
 
-  const handleAddMemberTag = () => {
-    const val = memberInput.trim();
-    if (!val) return;
-    if (selectedMembers.some((m) => m.toLowerCase() === val.toLowerCase())) {
-      setMemberInput('');
-      return;
-    }
-    setSelectedMembers((prev) => [...prev, val]);
-    setMemberInput('');
+  const handleUpdateCourtRate = (index: number, newRate: number) => {
+    setSelectedCourts((prev) =>
+      prev.map((c, idx) => (idx === index ? { ...c, pricePerHour: newRate } : c))
+    );
   };
 
-  const handleRemoveMemberTag = (index: number) => {
+  // Handlers for Shuttles
+  const handleConfirmAddShuttle = () => {
+    if (!newShuttleId) return;
+    const shuttle = shuttles.find((s) => s.id === Number(newShuttleId));
+    if (!shuttle) return;
+
+    const qty = parseInt(newShuttleQty, 10) || 1;
+    const existingIndex = selectedShuttles.findIndex((s) => s.shuttleId === shuttle.id);
+
+    if (existingIndex >= 0) {
+      setSelectedShuttles((prev) =>
+        prev.map((s, idx) =>
+          idx === existingIndex ? { ...s, quantity: s.quantity + qty } : s
+        )
+      );
+    } else {
+      setSelectedShuttles((prev) => [
+        ...prev,
+        {
+          shuttleId: shuttle.id,
+          shuttleName: shuttle.shuttleName,
+          quantity: qty,
+          pricePerPiece: shuttle.pieceSellPrice || 25000,
+        },
+      ]);
+    }
+
+    setNewShuttleId('');
+    setNewShuttleQty('1');
+    setIsAddShuttleOpen(false);
+  };
+
+  const handleChangeShuttleQty = (index: number, delta: number) => {
+    setSelectedShuttles((prev) =>
+      prev
+        .map((s, idx) => {
+          if (idx !== index) return s;
+          const next = s.quantity + delta;
+          return next > 0 ? { ...s, quantity: next } : null;
+        })
+        .filter(Boolean) as SelectedShuttleItem[]
+    );
+  };
+
+  const handleSetShuttleQtyDirect = (index: number, qty: number) => {
+    setSelectedShuttles((prev) =>
+      prev.map((s, idx) => (idx === index ? { ...s, quantity: Math.max(1, qty) } : s))
+    );
+  };
+
+  const handleUpdateShuttleUnitPrice = (index: number, unitPrice: number) => {
+    setSelectedShuttles((prev) =>
+      prev.map((s, idx) => (idx === index ? { ...s, pricePerPiece: unitPrice } : s))
+    );
+  };
+
+  const handleRemoveShuttle = (index: number) => {
+    setSelectedShuttles((prev) => prev.filter((_, idx) => idx !== index));
+  };
+
+  // Handlers for Members
+  const handleConfirmAddMember = () => {
+    const trimmed = newMemberName.trim();
+    if (!trimmed) return;
+
+    const matched = clubMembers.find(
+      (m) => m.fullName.toLowerCase() === trimmed.toLowerCase()
+    );
+
+    if (matched) {
+      if (selectedMembers.some((m) => m.memberId === matched.id)) return;
+      setSelectedMembers((prev) => [
+        ...prev,
+        {
+          memberId: matched.id,
+          fullName: matched.fullName,
+          isPaid: false,
+          note: newMemberNote.trim() || undefined,
+        },
+      ]);
+    } else {
+      if (trimmed.length < 2) return;
+      if (selectedMembers.some((m) => m.fullName.toLowerCase() === trimmed.toLowerCase())) return;
+      setSelectedMembers((prev) => [
+        ...prev,
+        {
+          guestName: trimmed,
+          fullName: trimmed,
+          isPaid: false,
+          note: newMemberNote.trim() || undefined,
+        },
+      ]);
+    }
+
+    setNewMemberName('');
+    setNewMemberNote('');
+    setIsAddMemberOpen(false);
+  };
+
+  const handleToggleMemberPaid = (index: number) => {
+    setSelectedMembers((prev) =>
+      prev.map((m, idx) => (idx === index ? { ...m, isPaid: !m.isPaid } : m))
+    );
+  };
+
+  const handleUpdateMemberNote = (index: number, noteVal: string) => {
+    setSelectedMembers((prev) =>
+      prev.map((m, idx) => (idx === index ? { ...m, note: noteVal } : m))
+    );
+  };
+
+  const handleRemoveMember = (index: number) => {
     setSelectedMembers((prev) => prev.filter((_, idx) => idx !== index));
   };
 
-  const handleSave = () => {
-    if (selectedCourts.length === 0) return;
-    createSession({
-      courtNames: selectedCourts,
-      date,
-      startTime,
-      endTime,
-      note: note.trim(),
-      memberNames: selectedMembers,
-    });
+  const handleServiceFeeChange = (val: string) => {
+    const raw = cleanNumber(val);
+    setServiceFeeStr(raw ? parseInt(raw, 10).toLocaleString('vi-VN') : '0');
   };
 
-  const availableClubMembers = clubMembers.filter(
-    (cm) => !selectedMembers.some((sm) => sm.toLowerCase() === cm.fullName.toLowerCase())
-  );
+  const handleSave = async () => {
+    if (selectedCourts.length === 0 || isSubmitting) return;
 
-  const availableCourtsToAdd = courts.filter(
-    (c) => !selectedCourts.some((sc) => sc.toLowerCase() === c.courtName.toLowerCase())
-  );
+    try {
+      setIsSubmitting(true);
+      await createSession({
+        courts: selectedCourts,
+        courtNames: selectedCourts.map((c) => c.courtName),
+        date,
+        startTime,
+        endTime,
+        note: note.trim() || undefined,
+        totalServiceFee,
+        members: selectedMembers.map((m) => ({
+          memberId: m.memberId,
+          guestName: m.guestName,
+          fullName: m.fullName,
+          isPaid: m.isPaid,
+          note: m.note,
+          amount: perMemberShare,
+        })),
+        shuttlesUsed: selectedShuttles,
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   return (
     <Dialog isOpen={isNewSessionModalOpen} onClose={closeNewSessionModal} maxWidth="sm:max-w-[420px]">
+      {/* Header Modal - matching PlaySessionDetailModal */}
       <DialogHeader onClose={closeNewSessionModal}>
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-xl bg-brand-50 text-brand-700 flex items-center justify-center text-sm font-bold">
-            <CalendarPlus className="w-4 h-4" />
+        <div className="space-y-2">
+          {/* Row 1: Date picker badge & Status badge */}
+          <div className="flex justify-between items-center gap-2 pr-8">
+            <div className="flex items-center gap-2 flex-wrap">
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="text-[11px] font-bold px-2 py-0.5 rounded-md border bg-slate-100 border-slate-200 text-slate-700 focus:outline-none focus:ring-1 focus:ring-brand-500 cursor-pointer"
+              />
+              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full inline-block border bg-amber-50 text-amber-700 border-amber-200">
+                Chờ bắt đầu
+              </span>
+            </div>
           </div>
-          <div>
-            <h3 className="font-extrabold text-slate-800 text-sm">Đặt Lịch Đánh Mới</h3>
-            <span className="text-[10px] font-semibold text-brand-600 bg-brand-50 px-2 py-0.5 rounded-full inline-block mt-0.5">
-              Tạo phiên mới ({selectedCourts.length} sân)
+
+          {/* Row 2: Time range & Member count */}
+          <div className="flex items-center gap-2 text-xs text-slate-500 pt-0.5">
+            <span className="flex items-center gap-1 font-semibold text-slate-700">
+              <Clock className="w-3.5 h-3.5 text-brand-600 shrink-0" />
+              <input
+                type="time"
+                value={startTime}
+                onChange={(e) => setStartTime(e.target.value)}
+                className="bg-slate-50 border border-slate-200 rounded px-1 py-0.5 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-brand-500"
+              />
+              <span className="text-slate-400">-</span>
+              <input
+                type="time"
+                value={endTime}
+                onChange={(e) => setEndTime(e.target.value)}
+                className="bg-slate-50 border border-slate-200 rounded px-1 py-0.5 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-brand-500"
+              />
             </span>
+            <span className="text-slate-300">•</span>
+            <span className="flex items-center gap-1 font-medium text-slate-600">
+              <Users className="w-3.5 h-3.5 text-slate-400" />
+              {totalMembersCount} người
+            </span>
+          </div>
+
+          {/* Row 3: Note Input */}
+          <div className="flex items-center gap-1.5 pt-0.5">
+            <StickyNote className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+            <input
+              type="text"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Thêm ghi chú buổi chơi..."
+              className="w-full text-[11px] text-slate-700 bg-amber-50/60 border border-amber-200/80 rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-brand-500 transition placeholder:italic font-medium"
+            />
+          </div>
+
+          {/* Row 4: Court Configuration List */}
+          <div className="space-y-1.5 pt-1">
+            <div className="flex justify-between items-center">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                <LayoutGrid className="w-3.5 h-3.5 text-brand-600" /> Sân Thi Đấu
+              </span>
+
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs text-slate-500 font-medium">
+                  {selectedCourts.length} sân
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIsAddCourtOpen(!isAddCourtOpen)}
+                  className="text-[11px] font-bold text-brand-600 hover:text-brand-700 bg-brand-50 hover:bg-brand-100 px-2.5 py-1 rounded-lg transition active:scale-95 flex items-center gap-1"
+                >
+                  <Plus className="w-3 h-3" /> Thêm sân
+                </button>
+              </div>
+            </div>
+
+            {/* Inline Add Court Form */}
+            {isAddCourtOpen && (
+              <div className="bg-slate-50 p-2.5 rounded-xl border border-brand-200 space-y-2 animate-in fade-in">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                    Chọn hoặc nhập tên sân:
+                  </label>
+                  <input
+                    type="text"
+                    list="newPlaySessionCourtsDatalist"
+                    value={newCourtName}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setNewCourtName(val);
+                      const matched = clubCourts.find(
+                        (c) => c.courtName.toLowerCase() === val.toLowerCase().trim()
+                      );
+                      if (matched) {
+                        setNewCourtRate(String(matched.pricePerHour));
+                      }
+                    }}
+                    placeholder="Gõ hoặc chọn sân..."
+                    autoFocus
+                    className="w-full bg-white border border-slate-200 text-slate-800 rounded-lg p-1.5 text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-brand-500"
+                  />
+                  <datalist id="newPlaySessionCourtsDatalist">
+                    {availableCourtsToAdd.map((c) => (
+                      <option key={c.id} value={c.courtName}>
+                        {c.courtName} ({formatVND(c.pricePerHour)}/h)
+                      </option>
+                    ))}
+                  </datalist>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                    Giá thuê sân / giờ (VNĐ):
+                  </label>
+                  <div className="relative flex items-center">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={parseInt(cleanNumber(newCourtRate) || '0', 10).toLocaleString('vi-VN')}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) => setNewCourtRate(cleanNumber(e.target.value))}
+                      className="w-full bg-white text-slate-800 font-bold text-xs p-1.5 pr-6 rounded-lg border border-slate-200 focus:outline-none focus:ring-1 focus:ring-brand-500"
+                    />
+                    <span className="absolute right-2 text-[10px] font-bold text-slate-400 pointer-events-none">
+                      đ
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-1.5 pt-1">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setIsAddCourtOpen(false);
+                      setNewCourtName('');
+                    }}
+                    className="px-2.5 py-1 text-xs"
+                  >
+                    Hủy
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={handleConfirmAddCourt}
+                    className="px-3 py-1 text-xs bg-brand-600 hover:bg-brand-700 text-white"
+                  >
+                    Xác nhận thêm
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {/* List of Courts Added */}
+            <div className="space-y-1.5 bg-slate-50 p-2 rounded-xl border border-slate-100 max-h-[128px] overflow-y-auto">
+              {selectedCourts.length === 0 ? (
+                <div className="text-center py-2 text-rose-500 italic text-[11px] font-medium">
+                  Vui lòng thêm ít nhất 1 sân
+                </div>
+              ) : (
+                selectedCourts.map((court, idx) => (
+                  <div
+                    key={court.courtId || idx}
+                    className="flex justify-between items-center p-1.5 bg-white rounded-lg border border-slate-200/80 gap-2"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <span className="font-bold text-slate-800 block text-xs truncate">
+                        {court.courtName}
+                      </span>
+                      <div className="flex items-center gap-1.5 mt-0.5">
+                        <div className="relative flex items-center w-28">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={court.pricePerHour.toLocaleString('vi-VN')}
+                            onFocus={(e) => e.target.select()}
+                            onChange={(e) => {
+                              const raw = parseInt(cleanNumber(e.target.value) || '0', 10);
+                              handleUpdateCourtRate(idx, raw);
+                            }}
+                            className="w-full bg-white text-slate-800 font-extrabold text-right pl-1.5 pr-7 py-0.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-brand-500 shadow-inner text-xs transition"
+                          />
+                          <span className="absolute right-1 text-[10px] font-bold text-slate-400 pointer-events-none select-none">
+                            đ/h
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-extrabold text-xs text-brand-700">
+                        {formatVND(Math.round(dur * court.pricePerHour))}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveCourt(idx)}
+                        className="w-6 h-6 rounded-md hover:bg-rose-50 text-slate-400 hover:text-rose-600 flex items-center justify-center transition"
+                        title="Xóa sân"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         </div>
       </DialogHeader>
 
       <DialogContent>
-        <div className="space-y-3.5">
-          {/* Multi-court Selector */}
-          <div>
-            <div className="flex justify-between items-center mb-1">
-              <label className="block font-bold text-slate-700 text-xs">
-                Sân Đặt <span className="text-rose-500">*</span>
-              </label>
-              <span className="text-[10px] text-brand-700 font-bold bg-brand-50 px-2 py-0.5 rounded-full border border-brand-200">
-                {selectedCourts.length} sân đã chọn
+        {/* Section 1: Cầu Đã Dùng */}
+        <div className="space-y-2">
+          <div className="flex justify-between items-center">
+            <span className="font-bold uppercase tracking-wider text-[11px] text-slate-500 flex items-center gap-1.5">
+              <Flame className="w-3.5 h-3.5 text-brand-600" />
+              Cầu Đã Dùng
+            </span>
+
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs text-slate-500 font-medium">
+                {totalShuttlesCount} quả
               </span>
-            </div>
-
-            <div className="flex gap-1.5 mb-2">
-              <input
-                type="text"
-                list="newSessionCourtsDatalist"
-                value={courtInput}
-                onChange={(e) => setCourtInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleAddCourtTag();
-                  }
-                }}
-                placeholder="Chọn hoặc nhập tên sân..."
-                className="flex-1 bg-slate-50 border border-slate-200 text-slate-800 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-brand-500"
-              />
-              <datalist id="newSessionCourtsDatalist">
-                {courts.map((c) => (
-                  <option key={c.id} value={c.courtName}>
-                    {c.courtName} ({formatVND(c.pricePerHour)}/h)
-                  </option>
-                ))}
-              </datalist>
-              <Button
+              <button
                 type="button"
-                onClick={() => handleAddCourtTag()}
-                className="px-3 py-2 text-xs flex items-center gap-1 bg-brand-600 hover:bg-brand-700 text-white shrink-0"
+                onClick={() => setIsAddShuttleOpen(!isAddShuttleOpen)}
+                className="text-[11px] font-bold text-brand-600 hover:text-brand-700 bg-brand-50 hover:bg-brand-100 px-2.5 py-1 rounded-lg transition active:scale-95 flex items-center gap-1"
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Thêm</span>
-              </Button>
+                <Plus className="w-3 h-3" /> Thêm cầu
+              </button>
             </div>
+          </div>
 
-            {/* Quick-add chips for existing courts */}
-            {availableCourtsToAdd.length > 0 && (
-              <div className="flex flex-wrap gap-1 mb-2 items-center">
-                <span className="text-[10px] text-slate-400 font-medium mr-1">Gợi ý:</span>
-                {availableCourtsToAdd.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => handleAddCourtTag(c.courtName)}
-                    className="text-[11px] px-2 py-0.5 rounded-md bg-slate-100 hover:bg-brand-50 text-slate-600 hover:text-brand-700 border border-slate-200 hover:border-brand-300 font-medium transition flex items-center gap-1"
+          {/* Inline Add Shuttle Form */}
+          {isAddShuttleOpen && (
+            <div className="bg-slate-50 p-2.5 rounded-xl border border-brand-200 space-y-2 animate-in fade-in">
+              <div className="grid grid-cols-3 gap-2">
+                <div className="col-span-2">
+                  <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                    Chọn loại cầu:
+                  </label>
+                  <select
+                    value={newShuttleId}
+                    onChange={(e) => setNewShuttleId(e.target.value ? Number(e.target.value) : '')}
+                    className="w-full bg-white border border-slate-200 text-slate-800 rounded-lg p-1.5 text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-brand-500"
                   >
-                    <Plus className="w-2.5 h-2.5" />
-                    <span>{c.courtName}</span>
-                  </button>
-                ))}
+                    <option value="">-- Chọn loại cầu --</option>
+                    {shuttles
+                      .filter((s) => s.status === 'IN_USE')
+                      .map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.shuttleName} (Kho: {s.remainingQuantity} | {formatVND(s.pieceSellPrice || 0)})
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                    Số quả:
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={newShuttleQty}
+                    onChange={(e) => setNewShuttleQty(cleanNumber(e.target.value))}
+                    className="w-full bg-white border border-slate-200 text-slate-800 rounded-lg p-1.5 text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-brand-500"
+                  />
+                </div>
               </div>
-            )}
+              <div className="flex justify-end gap-1.5 pt-1">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsAddShuttleOpen(false)}
+                  className="px-2.5 py-1 text-xs"
+                >
+                  Hủy
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={handleConfirmAddShuttle}
+                  className="px-3 py-1 text-xs bg-brand-600 hover:bg-brand-700 text-white"
+                >
+                  Xác nhận thêm
+                </Button>
+              </div>
+            </div>
+          )}
 
-            {/* Selected Court Tags */}
-            <div className="flex flex-wrap gap-1.5 p-2 bg-slate-50 rounded-xl border border-slate-200 min-h-[48px] max-h-28 overflow-y-auto">
-              {selectedCourts.length === 0 ? (
-                <span className="text-[11px] text-rose-500 italic py-1 font-medium">
-                  Vui lòng thêm ít nhất 1 sân
-                </span>
-              ) : (
-                selectedCourts.map((cName, idx) => {
-                  const matched = courts.find(
-                    (c) => c.courtName.toLowerCase() === cName.toLowerCase().trim()
-                  );
-                  const rate = matched ? matched.pricePerHour : 120000;
-                  return (
-                    <span
-                      key={idx}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-brand-200 text-slate-800 text-xs font-semibold shadow-sm"
-                    >
-                      <span>{cName}</span>
-                      <span className="text-[10px] text-brand-600 font-normal">
-                        ({formatVND(rate)}/h)
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveCourtTag(idx)}
-                        className="w-3.5 h-3.5 rounded-full hover:bg-rose-100 text-slate-400 hover:text-rose-600 flex items-center justify-center transition"
-                      >
-                        <X className="w-2.5 h-2.5" />
-                      </button>
+          {/* List of Shuttles Used */}
+          <div className="space-y-1.5 bg-slate-50 p-2 rounded-xl border border-slate-100 max-h-[128px] overflow-y-auto">
+            {selectedShuttles.length === 0 ? (
+              <div className="text-center py-2 text-slate-400 italic text-[11px]">
+                Chưa chọn quả cầu nào (có thể bổ sung sau)
+              </div>
+            ) : (
+              selectedShuttles.map((item, idx) => (
+                <div
+                  key={item.shuttleId || idx}
+                  className="flex justify-between items-center p-1.5 bg-white rounded-lg border border-slate-200/80 gap-2"
+                >
+                  <div className="min-w-0 flex-1">
+                    <span className="font-bold text-slate-800 block text-xs truncate">
+                      {item.shuttleName}
                     </span>
-                  );
-                })
-              )}
-            </div>
-          </div>
+                    <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                      <div className="flex items-center border border-slate-200 rounded-md bg-slate-50">
+                        <button
+                          type="button"
+                          onClick={() => handleChangeShuttleQty(idx, -1)}
+                          className="w-5 h-5 flex items-center justify-center text-slate-500 hover:text-slate-800 font-bold active:scale-90"
+                        >
+                          -
+                        </button>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={item.quantity}
+                          onFocus={(e) => e.target.select()}
+                          onChange={(e) =>
+                            handleSetShuttleQtyDirect(idx, parseInt(cleanNumber(e.target.value) || '1', 10))
+                          }
+                          className="w-8 min-w-[32px] text-center font-bold text-xs bg-transparent border-x border-slate-200 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleChangeShuttleQty(idx, 1)}
+                          className="w-5 h-5 flex items-center justify-center text-slate-500 hover:text-slate-800 font-bold active:scale-90"
+                        >
+                          +
+                        </button>
+                      </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">
-                Giờ bắt đầu <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="time"
-                value={startTime}
-                onChange={(e) => setStartTime(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 text-slate-800 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-brand-500"
-              />
-            </div>
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">
-                Giờ kết thúc <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="time"
-                value={endTime}
-                onChange={(e) => setEndTime(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 text-slate-800 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-brand-500"
-              />
-            </div>
-          </div>
+                      <span className="text-[10px] text-slate-400">×</span>
 
-          <div>
-            <label className="block font-bold text-slate-700 mb-1">Ngày đánh</label>
-            <input
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 text-slate-800 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-brand-500"
-            />
-          </div>
+                      <div className="relative flex items-center w-28">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={item.pricePerPiece.toLocaleString('vi-VN')}
+                          onFocus={(e) => e.target.select()}
+                          onChange={(e) => {
+                            const raw = parseInt(cleanNumber(e.target.value) || '0', 10);
+                            handleUpdateShuttleUnitPrice(idx, raw);
+                          }}
+                          className="w-full bg-white text-slate-800 font-extrabold text-right pl-1.5 pr-7 py-0.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-brand-500 shadow-inner text-xs transition"
+                        />
+                        <span className="absolute right-1 text-[10px] font-bold text-slate-400 pointer-events-none select-none">
+                          đ
+                        </span>
+                      </div>
+                    </div>
+                  </div>
 
-          <div>
-            <label className="block font-bold text-slate-700 mb-1">Ghi chú</label>
-            <input
-              type="text"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Ví dụ: Giao lưu nội bộ..."
-              className="w-full bg-slate-50 border border-slate-200 text-slate-800 rounded-xl px-3 py-2 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-brand-500"
-            />
-          </div>
-
-          <div>
-            <div className="flex justify-between items-center mb-1">
-              <label className="block font-bold text-slate-700">Thành viên tham gia</label>
-              <span className="text-[10px] text-brand-700 font-bold bg-brand-50 px-2 py-0.5 rounded-full border border-brand-200">
-                {selectedMembers.length} người
-              </span>
-            </div>
-            <div className="flex gap-1.5 mb-2">
-              <input
-                type="text"
-                list="newSessionMembersDatalist"
-                value={memberInput}
-                onChange={(e) => setMemberInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleAddMemberTag();
-                  }
-                }}
-                placeholder="Chọn hoặc nhập tên..."
-                className="flex-1 bg-slate-50 border border-slate-200 text-slate-800 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-brand-500"
-              />
-              <datalist id="newSessionMembersDatalist">
-                {availableClubMembers.map((m) => (
-                  <option key={m.id} value={m.fullName} />
-                ))}
-              </datalist>
-              <Button
-                type="button"
-                onClick={handleAddMemberTag}
-                className="px-3 py-2 text-xs flex items-center gap-1 bg-brand-600 hover:bg-brand-700 text-white shrink-0"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Thêm</span>
-              </Button>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5 p-2 bg-slate-50 rounded-xl border border-slate-200 min-h-[52px] max-h-28 overflow-y-auto">
-              {selectedMembers.length === 0 ? (
-                <span className="text-[11px] text-slate-400 italic py-1">
-                  Chưa chọn thành viên nào
-                </span>
-              ) : (
-                selectedMembers.map((name, idx) => (
-                  <span
-                    key={idx}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-brand-200 text-slate-800 text-xs font-semibold shadow-sm"
-                  >
-                    {name}
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-extrabold text-xs text-brand-700">
+                      {formatVND(item.quantity * item.pricePerPiece)}
+                    </span>
                     <button
                       type="button"
-                      onClick={() => handleRemoveMemberTag(idx)}
-                      className="w-3.5 h-3.5 rounded-full hover:bg-rose-100 text-slate-400 hover:text-rose-600 flex items-center justify-center transition"
+                      onClick={() => handleRemoveShuttle(idx)}
+                      className="w-6 h-6 rounded-md hover:bg-rose-50 text-slate-400 hover:text-rose-600 flex items-center justify-center transition"
+                      title="Xóa loại cầu"
                     >
-                      <X className="w-2.5 h-2.5" />
+                      <Trash2 className="w-3 h-3" />
                     </button>
-                  </span>
-                ))
-              )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        {/* Section 2: Thành Viên */}
+        <div className="space-y-2">
+          <div className="flex justify-between items-center">
+            <span className="font-bold uppercase tracking-wider text-[11px] text-slate-500 flex items-center gap-1.5">
+              <Users className="w-3.5 h-3.5 text-brand-600" />
+              Thành Viên
+            </span>
+
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs text-slate-500 font-medium">
+                {totalMembersCount} người
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsAddMemberOpen(!isAddMemberOpen)}
+                className="text-[11px] font-bold text-brand-600 hover:text-brand-700 bg-brand-50 hover:bg-brand-100 px-2.5 py-1 rounded-lg transition active:scale-95 flex items-center gap-1"
+              >
+                <Plus className="w-3 h-3" /> Thêm thành viên
+              </button>
             </div>
           </div>
 
-          <div className="bg-brand-50/70 p-2.5 rounded-xl border border-brand-200 text-[11px] space-y-1">
-            <div className="flex justify-between items-center">
-              <span className="text-brand-800">
-                Tiền sân ước tính ({selectedCourts.length} sân &bull; {dur}h):
-              </span>
-              <strong className="text-brand-700 text-xs">{formatVND(estimatedCourtFee)}</strong>
-            </div>
-            {selectedCourts.length > 1 && (
-              <div className="flex justify-between text-[10px] text-brand-600">
-                <span>Tổng đơn giá các sân:</span>
-                <span>{formatVND(totalHourlyRate)}/h</span>
+          {/* Inline Add Member Form */}
+          {isAddMemberOpen && (
+            <div className="bg-slate-50 p-2.5 rounded-xl border border-brand-200 space-y-2 animate-in fade-in">
+              <div>
+                <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                  Chọn thành viên hoặc nhập tên khách:
+                </label>
+                <input
+                  type="text"
+                  list="newPlaySessionMembersDatalist"
+                  value={newMemberName}
+                  onChange={(e) => setNewMemberName(e.target.value)}
+                  placeholder="Gõ hoặc chọn thành viên..."
+                  autoFocus
+                  className="w-full bg-white border border-slate-200 text-slate-800 rounded-lg p-1.5 text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-brand-500"
+                />
+                <datalist id="newPlaySessionMembersDatalist">
+                  {availableClubMembers.map((m) => (
+                    <option key={m.id} value={m.fullName} />
+                  ))}
+                </datalist>
               </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                  Ghi chú riêng (không bắt buộc):
+                </label>
+                <input
+                  type="text"
+                  value={newMemberNote}
+                  onChange={(e) => setNewMemberNote(e.target.value)}
+                  placeholder="Ví dụ: Đã trả tiền mặt, chỉ đánh 1h..."
+                  className="w-full bg-white border border-slate-200 text-slate-800 rounded-lg p-1.5 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-brand-500"
+                />
+              </div>
+
+              <div className="flex justify-end gap-1.5 pt-1">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setIsAddMemberOpen(false);
+                    setNewMemberName('');
+                    setNewMemberNote('');
+                  }}
+                  className="px-2.5 py-1 text-xs"
+                >
+                  Hủy
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={handleConfirmAddMember}
+                  className="px-3 py-1 text-xs bg-brand-600 hover:bg-brand-700 text-white"
+                >
+                  Xác nhận thêm
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* List of Members */}
+          <div className="space-y-1.5 bg-slate-50 p-2 rounded-xl border border-slate-100 max-h-[220px] overflow-y-auto">
+            {selectedMembers.length === 0 ? (
+              <div className="text-center py-2 text-slate-400 italic text-[11px]">
+                Chưa có thành viên nào (vui lòng thêm ít nhất 1 người)
+              </div>
+            ) : (
+              selectedMembers.map((member, idx) => (
+                <div
+                  key={member.memberId || idx}
+                  className="flex justify-between items-center bg-white p-2 rounded-xl border border-slate-200/80 gap-2"
+                >
+                  <div className="min-w-0 flex-1">
+                    <span className="font-bold text-slate-900 text-xs block truncate">
+                      {member.fullName}
+                    </span>
+                    <div className="flex items-center gap-1.5 mt-1">
+                      <div className="relative flex items-center w-full max-w-[200px]">
+                        <input
+                          type="text"
+                          value={member.note || ''}
+                          placeholder="Ghi chú"
+                          onChange={(e) => handleUpdateMemberNote(idx, e.target.value)}
+                          className="w-full bg-slate-50 hover:bg-white focus:bg-white text-slate-700 text-[10px] font-medium pl-1.5 pr-2 py-0.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-brand-500 placeholder:italic transition"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-extrabold text-xs text-brand-700">
+                      {formatVND(perMemberShare)}
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => handleToggleMemberPaid(idx)}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition active:scale-95 ${
+                        member.isPaid
+                          ? 'bg-emerald-100/90 text-emerald-800 border border-emerald-200/80'
+                          : 'bg-amber-100/90 text-amber-800 border border-amber-200/80'
+                      }`}
+                    >
+                      {member.isPaid ? 'Đã trả' : 'Chưa trả'}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveMember(idx)}
+                      className="w-6 h-6 rounded-md hover:bg-rose-50 text-slate-400 hover:text-rose-600 flex items-center justify-center transition"
+                      title="Gỡ thành viên"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+              ))
             )}
+          </div>
+        </div>
+
+        {/* Section 3: Cost Breakdown Card (Tổng hóa đơn) */}
+        <div className="bg-gradient-to-br from-emerald-50/90 via-teal-50/60 to-emerald-50/40 p-3.5 rounded-2xl border border-emerald-200/90 shadow-sm space-y-2.5">
+          <div className="flex justify-between items-center pb-2 border-b border-emerald-200/70">
+            <span className="text-emerald-950 font-bold text-xs flex items-center gap-1.5">
+              <Receipt className="w-3.5 h-3.5 text-brand-600" />
+              Tổng hóa đơn:
+            </span>
+            <span className="text-base font-black text-brand-700">
+              {formatVND(grandTotal)}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 text-[11px]">
+            <div className="bg-white/80 p-2 rounded-xl border border-emerald-100">
+              <span className="text-slate-400 block text-[10px] font-medium">
+                Tiền sân ({selectedCourts.length} sân):
+              </span>
+              <span className="font-extrabold text-slate-800">
+                {formatVND(totalCourtFee)}
+              </span>
+            </div>
+
+            <div className="bg-white/80 p-2 rounded-xl border border-emerald-100">
+              <span className="text-slate-400 block text-[10px] font-medium">Tiền cầu:</span>
+              <span className="font-extrabold text-emerald-700">
+                {formatVND(totalShuttlecockFee)}
+              </span>
+            </div>
+
+            <div className="bg-white/80 p-2 rounded-xl border border-emerald-100">
+              <span className="text-slate-400 block text-[10px] font-medium">Dịch vụ / Nước:</span>
+              <div className="relative flex items-center mt-0.5">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={serviceFeeStr}
+                  onFocus={(e) => e.target.select()}
+                  onChange={(e) => handleServiceFeeChange(e.target.value)}
+                  className="w-full bg-white text-slate-800 font-extrabold text-right pl-1.5 pr-4 py-0.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-brand-500 shadow-inner text-xs transition"
+                />
+                <span className="absolute right-1 text-[10px] font-bold text-slate-400 pointer-events-none select-none">
+                  đ
+                </span>
+              </div>
+            </div>
           </div>
         </div>
       </DialogContent>
 
       <DialogFooter>
-        <Button
-          onClick={handleSave}
-          disabled={selectedCourts.length === 0}
-          className="w-full py-2.5 text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white shadow-md shadow-brand-500/25 disabled:opacity-50"
-        >
-          Lưu Phiên Đánh ({selectedCourts.length} sân)
-        </Button>
+        <div className="flex gap-2 w-full">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={closeNewSessionModal}
+            className="flex-1 py-2 text-xs font-semibold"
+          >
+            Hủy
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            onClick={handleSave}
+            disabled={selectedCourts.length === 0 || isSubmitting}
+            className="flex-1 py-2 text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white shadow-md shadow-brand-500/25 disabled:opacity-50"
+          >
+            {isSubmitting ? 'Đang tạo...' : `Tạo Lịch Đánh (${selectedCourts.length} sân)`}
+          </Button>
+        </div>
       </DialogFooter>
     </Dialog>
   );

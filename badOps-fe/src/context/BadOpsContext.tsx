@@ -8,15 +8,15 @@ import {
   MainTabType,
   ShuttleSubTabType,
   SessionCourtItem,
+  SessionStatus,
 } from '@/types';
-import {
-  INITIAL_SESSIONS,
-} from '@/utils/initialData';
+
 import { ToastType } from '@/components/ui/toast';
 import { memberApi } from '@/services/memberApi';
 import { courtApi } from '@/services/courtApi';
 import { shuttleApi } from '@/services/shuttleApi';
 import { shuttleReceiptApi } from '@/services/shuttleReceiptApi';
+import { playSessionApi, UpdatePlaySessionPayload } from '@/services/playSessionApi';
 
 interface ToastState {
   message: string | null;
@@ -65,13 +65,29 @@ interface BadOpsContextType {
 
   // Sessions Actions
   createSession: (data: {
-    courtNames: string[];
+    courts?: Array<{ courtId: number; courtName: string; pricePerHour: number }>;
+    courtNames?: string[];
     date: string;
     startTime: string;
     endTime: string;
     note?: string;
-    memberNames: string[];
-  }) => void;
+    totalServiceFee?: number;
+    members?: Array<{
+      memberId?: number;
+      guestName?: string;
+      fullName: string;
+      amount?: number;
+      isPaid?: boolean;
+      note?: string;
+    }>;
+    memberNames?: string[];
+    shuttlesUsed?: Array<{
+      shuttleId: number;
+      shuttleName?: string;
+      quantity: number;
+      pricePerPiece?: number;
+    }>;
+  }) => Promise<PlaySession | undefined>;
   updateSessionNote: (sessionId: number, note: string) => void;
   updateSessionCourtRate: (sessionId: number, courtIndex: number, rate: number) => void;
   addCourtToSession: (sessionId: number, courtName: string) => void;
@@ -88,6 +104,9 @@ interface BadOpsContextType {
   removeMemberFromSession: (sessionId: number, memberIndex: number) => void;
   transitionSessionStatus: (sessionId: number) => void;
   cancelSession: (sessionId: number) => void;
+  saveSessionDetail: (sessionId: number, note: string, serviceFee: number) => Promise<void>;
+  refreshSessions: () => Promise<void>;
+  isLoadingSessions: boolean;
 
   // Members Actions
   createMember: (fullName: string) => Promise<void>;
@@ -172,49 +191,6 @@ function recalculateSession(session: PlaySession): PlaySession {
 
 const STORAGE_PREFIX = 'badops_';
 
-function loadFromStorage<T>(key: string, fallback: T): T {
-  try {
-    const item = localStorage.getItem(STORAGE_PREFIX + key);
-    if (!item) return fallback;
-    const parsed = JSON.parse(item);
-
-    // Migration for sessions if stored with old single-court schema
-    if (key === 'sessions' && Array.isArray(parsed)) {
-      return parsed.map((s: any) => {
-        if (!s.courts || s.courts.length === 0) {
-          const cId = s.courtId || 1;
-          const rate = s.courtRate || 120000;
-          return {
-            ...s,
-            courts: [
-              {
-                id: Date.now(),
-                courtId: cId,
-                courtName: s.courtName || `Sân #${cId}`,
-                pricePerHour: rate,
-                totalCourtFee: s.totalCourtFee || 220000,
-              },
-            ],
-          };
-        }
-        return s;
-      }) as unknown as T;
-    }
-
-    return parsed;
-  } catch {
-    return fallback;
-  }
-}
-
-function saveToStorage<T>(key: string, value: T) {
-  try {
-    localStorage.setItem(STORAGE_PREFIX + key, JSON.stringify(value));
-  } catch (err) {
-    console.error('Failed to save to localStorage:', err);
-  }
-}
-
 export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [courts, setCourts] = useState<Court[]>([]);
   const [isLoadingCourts, setIsLoadingCourts] = useState(false);
@@ -224,7 +200,8 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [isLoadingShuttles, setIsLoadingShuttles] = useState(false);
   const [receipts, setReceipts] = useState<ShuttleReceipt[]>([]);
   const [isLoadingReceipts, setIsLoadingReceipts] = useState(false);
-  const [sessions, setSessions] = useState<PlaySession[]>(() => loadFromStorage('sessions', INITIAL_SESSIONS));
+  const [sessions, setSessions] = useState<PlaySession[]>([]);
+  const [isLoadingSessions, setIsLoadingSessions] = useState(false);
 
   const [activeTab, setActiveTab] = useState<MainTabType>('booking');
   const [shuttleSubTab, setShuttleSubTab] = useState<ShuttleSubTabType>('list');
@@ -292,21 +269,32 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   };
 
+  const refreshSessions = async () => {
+    try {
+      setIsLoadingSessions(true);
+      const data = await playSessionApi.getAll();
+      setSessions(data);
+    } catch (err: any) {
+      console.error('Lỗi tải danh sách phiên đánh từ BE:', err);
+    } finally {
+      setIsLoadingSessions(false);
+    }
+  };
+
   useEffect(() => {
     try {
       localStorage.removeItem(STORAGE_PREFIX + 'members');
       localStorage.removeItem(STORAGE_PREFIX + 'courts');
       localStorage.removeItem(STORAGE_PREFIX + 'shuttles');
       localStorage.removeItem(STORAGE_PREFIX + 'receipts');
+      localStorage.removeItem(STORAGE_PREFIX + 'sessions');
     } catch {}
     refreshMembers();
     refreshCourts();
     refreshShuttles();
     refreshReceipts();
+    refreshSessions();
   }, []);
-
-  // Sync to storage
-  useEffect(() => saveToStorage('sessions', sessions), [sessions]);
 
   const showToast = (message: string, type: ToastType = 'success') => {
     setToast({ message, type, isVisible: true });
@@ -366,171 +354,205 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   // --- SESSIONS ---
-  const createSession = ({
-    courtNames,
-    date,
-    startTime,
-    endTime,
-    note,
-    memberNames,
-  }: {
-    courtNames: string[];
+  const syncSessionToBackend = async (sessionToSync: PlaySession): Promise<PlaySession | null> => {
+    try {
+      const payload: UpdatePlaySessionPayload = {
+        courts: sessionToSync.courts.map((c) => ({
+          courtId: c.courtId,
+          pricePerHour: c.pricePerHour,
+        })),
+        startTime: new Date(sessionToSync.startTime).toISOString(),
+        endTime: new Date(sessionToSync.endTime).toISOString(),
+        totalServiceFee: sessionToSync.totalServiceFee,
+        status: sessionToSync.status,
+        note: sessionToSync.note || null,
+        members: sessionToSync.members.map((m) => {
+          const isDbMember = members.some((mem) => mem.id === m.memberId);
+          return {
+            memberId: isDbMember ? m.memberId : undefined,
+            guestName: !isDbMember ? m.fullName : undefined,
+            amount: m.amount,
+            isPaid: m.isPaid,
+            note: m.note || null,
+          };
+        }),
+        shuttlesUsed: sessionToSync.shuttlesUsed.map((s) => ({
+          shuttleId: s.shuttleId,
+          quantity: s.quantity,
+        })),
+      };
+
+      const updated = await playSessionApi.update(sessionToSync.id, payload);
+      setSessions((prev) => prev.map((s) => (s.id === sessionToSync.id ? updated : s)));
+      return updated;
+    } catch (err: any) {
+      console.error('Lỗi đồng bộ phiên đánh với BE:', err);
+      showToast(err.message || 'Lỗi cập nhật phiên đánh!', 'error');
+      return null;
+    }
+  };
+
+  const createSession = async (data: {
+    courts?: Array<{ courtId: number; courtName: string; pricePerHour: number }>;
+    courtNames?: string[];
     date: string;
     startTime: string;
     endTime: string;
     note?: string;
-    memberNames: string[];
-  }) => {
-    const [sH, sM] = startTime.split(':').map(Number);
-    const [eH, eM] = endTime.split(':').map(Number);
-    let durationHours = eH + eM / 60 - (sH + sM / 60);
-    if (durationHours <= 0) durationHours = 2;
+    totalServiceFee?: number;
+    members?: Array<{
+      memberId?: number;
+      guestName?: string;
+      fullName: string;
+      amount?: number;
+      isPaid?: boolean;
+      note?: string;
+    }>;
+    memberNames?: string[];
+    shuttlesUsed?: Array<{
+      shuttleId: number;
+      shuttleName?: string;
+      quantity: number;
+      pricePerPiece?: number;
+    }>;
+  }): Promise<PlaySession | undefined> => {
+    try {
+      // 1. Resolve Courts
+      const seenCourtIds = new Set<number>();
+      const courtsPayload: Array<{ courtId: number; pricePerHour?: number }> = [];
 
-    const sessionCourts: SessionCourtItem[] = courtNames.map((name) => {
-      let matched = courts.find((c) => c.courtName.toLowerCase() === name.toLowerCase().trim());
-      if (!matched) {
-        matched = {
-          id: Date.now() + Math.random(),
-          courtName: name.trim(),
-          pricePerHour: 120000,
-          status: 'IN_USE',
-        };
-        setCourts((prev) => [...prev, matched!]);
+      if (data.courts && data.courts.length > 0) {
+        for (const c of data.courts) {
+          if (!seenCourtIds.has(c.courtId)) {
+            seenCourtIds.add(c.courtId);
+            courtsPayload.push({
+              courtId: c.courtId,
+              pricePerHour: c.pricePerHour,
+            });
+          }
+        }
+      } else if (data.courtNames && data.courtNames.length > 0) {
+        for (const name of data.courtNames) {
+          let matched = courts.find((c) => c.courtName.toLowerCase() === name.toLowerCase().trim());
+          if (!matched) {
+            matched = await courtApi.create(name.trim(), 120000);
+            setCourts((prev) => [...prev, matched]);
+          }
+          if (!seenCourtIds.has(matched.id)) {
+            seenCourtIds.add(matched.id);
+            courtsPayload.push({
+              courtId: matched.id,
+              pricePerHour: matched.pricePerHour,
+            });
+          }
+        }
       }
 
-      const totalFee = Math.round(durationHours * matched.pricePerHour);
-      return {
-        id: Date.now() + Math.random(),
-        courtId: matched.id,
-        courtName: matched.courtName,
-        pricePerHour: matched.pricePerHour,
-        totalCourtFee: totalFee,
-      };
-    });
+      if (courtsPayload.length === 0) {
+        showToast('Vui lòng chọn ít nhất 1 sân!', 'error');
+        return undefined;
+      }
 
-    const totalCourtFee = sessionCourts.reduce((sum, c) => sum + c.totalCourtFee, 0);
+      // 2. Resolve Members
+      const seenMemberIds = new Set<number>();
+      const membersPayload: Array<{
+        memberId?: number;
+        guestName?: string;
+        amount?: number;
+        isPaid?: boolean;
+        note?: string | null;
+      }> = [];
 
-    const sessionMembers = memberNames.map((name) => {
-      const match = members.find((m) => m.fullName.toLowerCase() === name.toLowerCase().trim());
-      return {
-        id: Date.now() + Math.random(),
-        memberId: match ? match.id : Date.now(),
-        fullName: name.trim(),
-        amount: 0,
-        note: '',
-        isPaid: false,
-      };
-    });
+      if (data.members && data.members.length > 0) {
+        for (const m of data.members) {
+          if (m.memberId) {
+            if (!seenMemberIds.has(m.memberId)) {
+              seenMemberIds.add(m.memberId);
+              membersPayload.push({
+                memberId: m.memberId,
+                amount: m.amount,
+                isPaid: Boolean(m.isPaid),
+                note: m.note?.trim() || null,
+              });
+            }
+          } else {
+            const guestName = (m.guestName || m.fullName || '').trim();
+            if (guestName.length >= 2) {
+              membersPayload.push({
+                guestName,
+                amount: m.amount,
+                isPaid: Boolean(m.isPaid),
+                note: m.note?.trim() || null,
+              });
+            }
+          }
+        }
+      } else if (data.memberNames && data.memberNames.length > 0) {
+        for (const name of data.memberNames) {
+          const trimmed = name.trim();
+          if (!trimmed) continue;
+          const match = members.find((m) => m.fullName.toLowerCase() === trimmed.toLowerCase());
+          if (match) {
+            if (!seenMemberIds.has(match.id)) {
+              seenMemberIds.add(match.id);
+              membersPayload.push({ memberId: match.id });
+            }
+          } else if (trimmed.length >= 2) {
+            membersPayload.push({ guestName: trimmed });
+          }
+        }
+      }
 
-    const splitAmount = sessionMembers.length > 0 ? Math.round(totalCourtFee / sessionMembers.length) : 0;
-    sessionMembers.forEach((m) => (m.amount = splitAmount));
+      // 3. Resolve Shuttles
+      const shuttlesPayload = (data.shuttlesUsed || [])
+        .filter((s) => s.quantity > 0)
+        .map((s) => ({
+          shuttleId: s.shuttleId,
+          quantity: s.quantity,
+        }));
 
-    const newSession: PlaySession = {
-      id: Date.now(),
-      startTime: `${date}T${startTime}:00`,
-      endTime: `${date}T${endTime}:00`,
-      totalCourtFee,
-      totalShuttlecockFee: 0,
-      totalServiceFee: 0,
-      grandTotal: totalCourtFee,
-      note: note || '',
-      status: 'UPCOMING',
-      courts: sessionCourts,
-      shuttlesUsed: [],
-      members: sessionMembers,
-    };
+      // 4. Time range validation
+      const startDateTime = new Date(`${data.date}T${data.startTime}:00`);
+      const endDateTime = new Date(`${data.date}T${data.endTime}:00`);
 
-    setSessions((prev) => [newSession, ...prev]);
-    setIsNewSessionModalOpen(false);
-    showToast(`Đã tạo phiên đánh mới với ${sessionCourts.length} sân!`);
-  };
+      if (isNaN(startDateTime.getTime()) || isNaN(endDateTime.getTime())) {
+        showToast('Thời gian không hợp lệ!', 'error');
+        return undefined;
+      }
 
-  const updateSessionNote = (sessionId: number, note: string) => {
-    setSessions((prev) =>
-      prev.map((s) => (s.id === sessionId ? { ...s, note } : s))
-    );
-  };
+      if (endDateTime.getTime() <= startDateTime.getTime()) {
+        showToast('Giờ kết thúc phải sau giờ bắt đầu!', 'error');
+        return undefined;
+      }
 
-  const updateSessionCourtRate = (sessionId: number, courtIndex: number, rate: number) => {
-    setSessions((prev) =>
-      prev.map((s) => {
-        if (s.id !== sessionId) return s;
-        const dur = calculateDurationHours(s.startTime, s.endTime);
-        const updatedCourts = [...s.courts];
-        const item = updatedCourts[courtIndex];
-        if (!item) return s;
+      const startIso = startDateTime.toISOString();
+      const endIso = endDateTime.toISOString();
 
-        updatedCourts[courtIndex] = {
-          ...item,
-          pricePerHour: rate,
-          totalCourtFee: Math.round(dur * rate),
-        };
+      const newSession = await playSessionApi.create({
+        courts: courtsPayload,
+        startTime: startIso,
+        endTime: endIso,
+        totalServiceFee: data.totalServiceFee || 0,
+        note: data.note?.trim() || null,
+        members: membersPayload,
+        shuttlesUsed: shuttlesPayload,
+      });
 
-        return recalculateSession({
-          ...s,
-          courts: updatedCourts,
-        });
-      })
-    );
-    showToast('Đã cập nhật giá sân / giờ!');
-  };
-
-  const addCourtToSession = (sessionId: number, courtName: string) => {
-    let matched = courts.find((c) => c.courtName.toLowerCase() === courtName.toLowerCase().trim());
-    if (!matched) {
-      matched = {
-        id: Date.now() + Math.random(),
-        courtName: courtName.trim(),
-        pricePerHour: 120000,
-        status: 'IN_USE',
-      };
-      setCourts((prev) => [...prev, matched!]);
+      setSessions((prev) => [newSession, ...prev]);
+      setIsNewSessionModalOpen(false);
+      showToast(`Đã tạo phiên đánh mới với ${newSession.courts.length} sân!`);
+      refreshMembers();
+      return newSession;
+    } catch (err: any) {
+      console.error('Lỗi tạo phiên đánh:', err);
+      showToast(err.message || 'Lỗi khi tạo phiên đánh!', 'error');
+      return undefined;
     }
-
-    setSessions((prev) =>
-      prev.map((session) => {
-        if (session.id !== sessionId) return session;
-        if (session.courts.some((c) => c.courtId === matched!.id)) {
-          showToast('Sân này đã có trong phiên đánh!', 'error');
-          return session;
-        }
-
-        const dur = calculateDurationHours(session.startTime, session.endTime);
-        const newCourtItem: SessionCourtItem = {
-          id: Date.now(),
-          courtId: matched!.id,
-          courtName: matched!.courtName,
-          pricePerHour: matched!.pricePerHour,
-          totalCourtFee: Math.round(dur * matched!.pricePerHour),
-        };
-
-        const updated = {
-          ...session,
-          courts: [...session.courts, newCourtItem],
-        };
-        showToast(`Đã thêm sân "${matched!.courtName}" vào phiên!`);
-        return recalculateSession(updated);
-      })
-    );
   };
 
-  const removeCourtFromSession = (sessionId: number, courtIndex: number) => {
+  const updateSessionNote = (sessionId: number, noteVal: string) => {
     setSessions((prev) =>
-      prev.map((session) => {
-        if (session.id !== sessionId) return session;
-        if (session.courts.length <= 1) {
-          showToast('Buổi chơi cần ít nhất 1 sân!', 'error');
-          return session;
-        }
-
-        const removedName = session.courts[courtIndex]?.courtName;
-        const updatedCourts = session.courts.filter((_, idx) => idx !== courtIndex);
-        showToast(`Đã gỡ sân "${removedName}"!`);
-        return recalculateSession({
-          ...session,
-          courts: updatedCourts,
-        });
-      })
+      prev.map((s) => (s.id === sessionId ? { ...s, note: noteVal } : s))
     );
   };
 
@@ -538,264 +560,367 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setSessions((prev) =>
       prev.map((s) => {
         if (s.id !== sessionId) return s;
-        const updated = { ...s, totalServiceFee: fee };
-        return recalculateSession(updated);
+        return recalculateSession({ ...s, totalServiceFee: fee });
       })
     );
-    showToast('Đã cập nhật tiền dịch vụ!');
   };
 
-  const addShuttleToSession = (sessionId: number, shuttleName: string, quantity: number) => {
-    const existingDb = shuttles.find(
+  const saveSessionDetail = async (sessionId: number, noteVal: string, serviceFee: number) => {
+    const current = sessions.find((s) => s.id === sessionId);
+    if (!current) return;
+    const updated = recalculateSession({
+      ...current,
+      note: noteVal,
+      totalServiceFee: serviceFee,
+    });
+    setSessions((prev) => prev.map((s) => (s.id === sessionId ? updated : s)));
+    const res = await syncSessionToBackend(updated);
+    if (res) showToast('Đã lưu thông tin phiên đánh!');
+  };
+
+  const updateSessionCourtRate = async (sessionId: number, courtIndex: number, rate: number) => {
+    const current = sessions.find((s) => s.id === sessionId);
+    if (!current) return;
+    const dur = calculateDurationHours(current.startTime, current.endTime);
+    const updatedCourts = [...current.courts];
+    const item = updatedCourts[courtIndex];
+    if (!item) return;
+
+    updatedCourts[courtIndex] = {
+      ...item,
+      pricePerHour: rate,
+      totalCourtFee: Math.round(dur * rate),
+    };
+
+    const updated = recalculateSession({
+      ...current,
+      courts: updatedCourts,
+    });
+    setSessions((prev) => prev.map((s) => (s.id === sessionId ? updated : s)));
+    const res = await syncSessionToBackend(updated);
+    if (res) showToast('Đã cập nhật giá sân / giờ!');
+  };
+
+  const addCourtToSession = async (sessionId: number, courtName: string) => {
+    let matched = courts.find((c) => c.courtName.toLowerCase() === courtName.toLowerCase().trim());
+    if (!matched) {
+      try {
+        matched = await courtApi.create(courtName.trim(), 120000);
+        setCourts((prev) => [...prev, matched!]);
+      } catch (err: any) {
+        showToast(err.message || 'Lỗi tạo sân mới', 'error');
+        return;
+      }
+    }
+
+    const current = sessions.find((s) => s.id === sessionId);
+    if (!current) return;
+    if (current.courts.some((c) => c.courtId === matched!.id)) {
+      showToast('Sân này đã có trong phiên đánh!', 'error');
+      return;
+    }
+
+    const dur = calculateDurationHours(current.startTime, current.endTime);
+    const newCourtItem: SessionCourtItem = {
+      courtId: matched!.id,
+      courtName: matched!.courtName,
+      pricePerHour: matched!.pricePerHour,
+      totalCourtFee: Math.round(dur * matched!.pricePerHour),
+    };
+
+    const updated = recalculateSession({
+      ...current,
+      courts: [...current.courts, newCourtItem],
+    });
+    setSessions((prev) => prev.map((s) => (s.id === sessionId ? updated : s)));
+    const res = await syncSessionToBackend(updated);
+    if (res) showToast(`Đã thêm sân "${matched!.courtName}" vào phiên!`);
+  };
+
+  const removeCourtFromSession = async (sessionId: number, courtIndex: number) => {
+    const current = sessions.find((s) => s.id === sessionId);
+    if (!current) return;
+    if (current.courts.length <= 1) {
+      showToast('Buổi chơi cần ít nhất 1 sân!', 'error');
+      return;
+    }
+
+    const removedName = current.courts[courtIndex]?.courtName;
+    const updatedCourts = current.courts.filter((_, idx) => idx !== courtIndex);
+    const updated = recalculateSession({
+      ...current,
+      courts: updatedCourts,
+    });
+    setSessions((prev) => prev.map((s) => (s.id === sessionId ? updated : s)));
+    const res = await syncSessionToBackend(updated);
+    if (res) showToast(`Đã gỡ sân "${removedName}"!`);
+  };
+
+  const addShuttleToSession = async (sessionId: number, shuttleName: string, quantity: number) => {
+    let existingDb = shuttles.find(
       (s) => s.shuttleName.toLowerCase() === shuttleName.toLowerCase().trim()
     );
-    const shuttleId = existingDb ? existingDb.id : Date.now();
-    const sellPrice = existingDb?.pieceSellPrice || 23000;
+    if (!existingDb) {
+      try {
+        existingDb = await shuttleApi.create(shuttleName.trim(), 23000);
+        setShuttles((prev) => [...prev, existingDb!]);
+      } catch (err: any) {
+        showToast(err.message || 'Lỗi tạo loại cầu mới', 'error');
+        return;
+      }
+    }
 
-    setSessions((prev) =>
-      prev.map((session) => {
-        if (session.id !== sessionId) return session;
+    const current = sessions.find((s) => s.id === sessionId);
+    if (!current) return;
 
-        const existsInSession = session.shuttlesUsed.find(
-          (s) => s.shuttleName.toLowerCase() === shuttleName.toLowerCase().trim()
-        );
-
-        let newShuttles;
-        if (existsInSession) {
-          newShuttles = session.shuttlesUsed.map((s) => {
-            if (s.shuttleName.toLowerCase() === shuttleName.toLowerCase().trim()) {
-              const newQty = s.quantity + quantity;
-              return {
-                ...s,
-                quantity: newQty,
-                totalPrice: newQty * s.pricePerPiece,
-              };
-            }
-            return s;
-          });
-        } else {
-          newShuttles = [
-            ...session.shuttlesUsed,
-            {
-              id: Date.now(),
-              shuttleId,
-              shuttleName: existingDb ? existingDb.shuttleName : shuttleName.trim(),
-              quantity,
-              pricePerPiece: sellPrice,
-              totalPrice: quantity * sellPrice,
-            },
-          ];
-        }
-
-        return recalculateSession({
-          ...session,
-          shuttlesUsed: newShuttles,
-        });
-      })
+    const existsInSession = current.shuttlesUsed.find(
+      (s) => s.shuttleId === existingDb!.id
     );
-    showToast(`Đã thêm ${quantity} quả ${shuttleName}!`);
-  };
 
-  const updateShuttleUnitPrice = (sessionId: number, shuttleIndex: number, unitPrice: number) => {
-    setSessions((prev) =>
-      prev.map((session) => {
-        if (session.id !== sessionId) return session;
-        const updatedShuttles = session.shuttlesUsed.map((s, idx) => {
-          if (idx !== shuttleIndex) return s;
+    let newShuttles;
+    if (existsInSession) {
+      newShuttles = current.shuttlesUsed.map((s) => {
+        if (s.shuttleId === existingDb!.id) {
+          const newQty = s.quantity + quantity;
           return {
             ...s,
-            pricePerPiece: unitPrice,
-            totalPrice: s.quantity * unitPrice,
-          };
-        });
-        return recalculateSession({
-          ...session,
-          shuttlesUsed: updatedShuttles,
-        });
-      })
-    );
-    showToast('Đã cập nhật đơn giá cầu!');
-  };
-
-  const changeShuttleQuantity = (sessionId: number, shuttleIndex: number, delta: number) => {
-    setSessions((prev) =>
-      prev.map((session) => {
-        if (session.id !== sessionId) return session;
-        const updatedShuttles = [...session.shuttlesUsed];
-        const item = updatedShuttles[shuttleIndex];
-        if (!item) return session;
-
-        const newQty = item.quantity + delta;
-        if (newQty <= 0) {
-          updatedShuttles.splice(shuttleIndex, 1);
-        } else {
-          updatedShuttles[shuttleIndex] = {
-            ...item,
             quantity: newQty,
-            totalPrice: newQty * item.pricePerPiece,
+            totalPrice: newQty * s.pricePerPiece,
           };
         }
-        return recalculateSession({
-          ...session,
-          shuttlesUsed: updatedShuttles,
-        });
-      })
-    );
+        return s;
+      });
+    } else {
+      newShuttles = [
+        ...current.shuttlesUsed,
+        {
+          id: Date.now(),
+          shuttleId: existingDb.id,
+          shuttleName: existingDb.shuttleName,
+          quantity,
+          pricePerPiece: existingDb.pieceSellPrice,
+          totalPrice: quantity * existingDb.pieceSellPrice,
+        },
+      ];
+    }
+
+    const updated = recalculateSession({
+      ...current,
+      shuttlesUsed: newShuttles,
+    });
+    setSessions((prev) => prev.map((s) => (s.id === sessionId ? updated : s)));
+    const res = await syncSessionToBackend(updated);
+    if (res) showToast(`Đã thêm ${quantity} quả ${existingDb.shuttleName}!`);
   };
 
-  const setShuttleQuantityDirect = (sessionId: number, shuttleIndex: number, quantity: number) => {
-    setSessions((prev) =>
-      prev.map((session) => {
-        if (session.id !== sessionId) return session;
-        const updatedShuttles = [...session.shuttlesUsed];
-        const item = updatedShuttles[shuttleIndex];
-        if (!item) return session;
-
-        if (quantity <= 0) {
-          updatedShuttles.splice(shuttleIndex, 1);
-        } else {
-          updatedShuttles[shuttleIndex] = {
-            ...item,
-            quantity,
-            totalPrice: quantity * item.pricePerPiece,
-          };
-        }
-        return recalculateSession({
-          ...session,
-          shuttlesUsed: updatedShuttles,
-        });
-      })
-    );
+  const removeShuttleFromSession = async (sessionId: number, shuttleIndex: number) => {
+    const current = sessions.find((s) => s.id === sessionId);
+    if (!current) return;
+    const updatedShuttles = current.shuttlesUsed.filter((_, idx) => idx !== shuttleIndex);
+    const updated = recalculateSession({
+      ...current,
+      shuttlesUsed: updatedShuttles,
+    });
+    setSessions((prev) => prev.map((s) => (s.id === sessionId ? updated : s)));
+    const res = await syncSessionToBackend(updated);
+    if (res) showToast('Đã xóa loại cầu khỏi phiên!');
   };
 
-  const removeShuttleFromSession = (sessionId: number, shuttleIndex: number) => {
-    setSessions((prev) =>
-      prev.map((session) => {
-        if (session.id !== sessionId) return session;
-        const updatedShuttles = session.shuttlesUsed.filter((_, idx) => idx !== shuttleIndex);
-        return recalculateSession({
-          ...session,
-          shuttlesUsed: updatedShuttles,
-        });
-      })
-    );
-    showToast('Đã xóa loại cầu khỏi phiên!');
+  const changeShuttleQuantity = async (sessionId: number, shuttleIndex: number, delta: number) => {
+    const current = sessions.find((s) => s.id === sessionId);
+    if (!current) return;
+    const updatedShuttles = [...current.shuttlesUsed];
+    const item = updatedShuttles[shuttleIndex];
+    if (!item) return;
+
+    const newQty = item.quantity + delta;
+    if (newQty <= 0) {
+      updatedShuttles.splice(shuttleIndex, 1);
+    } else {
+      updatedShuttles[shuttleIndex] = {
+        ...item,
+        quantity: newQty,
+        totalPrice: newQty * item.pricePerPiece,
+      };
+    }
+
+    const updated = recalculateSession({
+      ...current,
+      shuttlesUsed: updatedShuttles,
+    });
+    setSessions((prev) => prev.map((s) => (s.id === sessionId ? updated : s)));
+    await syncSessionToBackend(updated);
   };
 
-  const addMemberToSession = (sessionId: number, fullName: string, note?: string) => {
+  const setShuttleQuantityDirect = async (sessionId: number, shuttleIndex: number, quantity: number) => {
+    const current = sessions.find((s) => s.id === sessionId);
+    if (!current) return;
+    const updatedShuttles = [...current.shuttlesUsed];
+    const item = updatedShuttles[shuttleIndex];
+    if (!item) return;
+
+    if (quantity <= 0) {
+      updatedShuttles.splice(shuttleIndex, 1);
+    } else {
+      updatedShuttles[shuttleIndex] = {
+        ...item,
+        quantity,
+        totalPrice: quantity * item.pricePerPiece,
+      };
+    }
+
+    const updated = recalculateSession({
+      ...current,
+      shuttlesUsed: updatedShuttles,
+    });
+    setSessions((prev) => prev.map((s) => (s.id === sessionId ? updated : s)));
+    await syncSessionToBackend(updated);
+  };
+
+  const updateShuttleUnitPrice = async (sessionId: number, shuttleIndex: number, unitPrice: number) => {
+    const current = sessions.find((s) => s.id === sessionId);
+    if (!current) return;
+    const updatedShuttles = current.shuttlesUsed.map((s, idx) => {
+      if (idx !== shuttleIndex) return s;
+      return {
+        ...s,
+        pricePerPiece: unitPrice,
+        totalPrice: s.quantity * unitPrice,
+      };
+    });
+    const updated = recalculateSession({
+      ...current,
+      shuttlesUsed: updatedShuttles,
+    });
+    setSessions((prev) => prev.map((s) => (s.id === sessionId ? updated : s)));
+    const res = await syncSessionToBackend(updated);
+    if (res) showToast('Đã cập nhật đơn giá cầu!');
+  };
+
+  const addMemberToSession = async (sessionId: number, fullName: string, note?: string) => {
+    const current = sessions.find((s) => s.id === sessionId);
+    if (!current) return;
+    if (
+      current.members.some(
+        (m) => m.fullName.toLowerCase() === fullName.toLowerCase().trim()
+      )
+    ) {
+      showToast('Thành viên này đã có trong phiên!', 'error');
+      return;
+    }
+
     const existingDb = members.find(
       (m) => m.fullName.toLowerCase() === fullName.toLowerCase().trim()
     );
-    const memberId = existingDb ? existingDb.id : Date.now();
 
-    setSessions((prev) =>
-      prev.map((session) => {
-        if (session.id !== sessionId) return session;
-        if (
-          session.members.some(
-            (m) => m.fullName.toLowerCase() === fullName.toLowerCase().trim()
-          )
-        ) {
-          return session;
-        }
+    const newMembers = [
+      ...current.members,
+      {
+        id: Date.now(),
+        memberId: existingDb ? existingDb.id : 0,
+        fullName: fullName.trim(),
+        amount: 0,
+        note: note || '',
+        isPaid: false,
+      },
+    ];
 
-        const newMembers = [
-          ...session.members,
-          {
-            id: Date.now(),
-            memberId,
-            fullName: fullName.trim(),
-            amount: 0,
-            note: note || '',
-            isPaid: false,
-          },
-        ];
-
-        return recalculateSession({
-          ...session,
-          members: newMembers,
-        });
-      })
-    );
-    showToast(`Đã thêm "${fullName}" vào phiên!`);
+    const updated = recalculateSession({
+      ...current,
+      members: newMembers,
+    });
+    setSessions((prev) => prev.map((s) => (s.id === sessionId ? updated : s)));
+    const res = await syncSessionToBackend(updated);
+    if (res) {
+      showToast(`Đã thêm "${fullName}" vào phiên!`);
+      refreshMembers();
+    }
   };
 
-  const toggleMemberPaidStatus = (sessionId: number, memberIndex: number) => {
-    setSessions((prev) =>
-      prev.map((session) => {
-        if (session.id !== sessionId) return session;
-        const updatedMembers = session.members.map((m, idx) => {
-          if (idx !== memberIndex) return m;
-          return { ...m, isPaid: !m.isPaid };
-        });
-        return { ...session, members: updatedMembers };
-      })
-    );
+  const removeMemberFromSession = async (sessionId: number, memberIndex: number) => {
+    const current = sessions.find((s) => s.id === sessionId);
+    if (!current) return;
+    const removed = current.members[memberIndex];
+    const updatedMembers = current.members.filter((_, idx) => idx !== memberIndex);
+    const updated = recalculateSession({
+      ...current,
+      members: updatedMembers,
+    });
+    setSessions((prev) => prev.map((s) => (s.id === sessionId ? updated : s)));
+    const res = await syncSessionToBackend(updated);
+    if (res && removed) showToast(`Đã gỡ "${removed.fullName}" khỏi phiên!`);
   };
 
-  const updateMemberNoteInSession = (sessionId: number, memberIndex: number, note: string) => {
-    setSessions((prev) =>
-      prev.map((session) => {
-        if (session.id !== sessionId) return session;
-        const updatedMembers = session.members.map((m, idx) => {
-          if (idx !== memberIndex) return m;
-          return { ...m, note };
-        });
-        return { ...session, members: updatedMembers };
-      })
-    );
+  const toggleMemberPaidStatus = async (sessionId: number, memberIndex: number) => {
+    const current = sessions.find((s) => s.id === sessionId);
+    if (!current) return;
+    const updatedMembers = current.members.map((m, idx) => {
+      if (idx !== memberIndex) return m;
+      return { ...m, isPaid: !m.isPaid };
+    });
+    const updated = { ...current, members: updatedMembers };
+    setSessions((prev) => prev.map((s) => (s.id === sessionId ? updated : s)));
+    await syncSessionToBackend(updated);
   };
 
-  const removeMemberFromSession = (sessionId: number, memberIndex: number) => {
-    let removedName = '';
-    setSessions((prev) =>
-      prev.map((session) => {
-        if (session.id !== sessionId) return session;
-        const removed = session.members[memberIndex];
-        if (removed) removedName = removed.fullName;
-        const updatedMembers = session.members.filter((_, idx) => idx !== memberIndex);
-        return recalculateSession({
-          ...session,
-          members: updatedMembers,
-        });
-      })
-    );
-    if (removedName) showToast(`Đã gỡ "${removedName}" khỏi phiên!`);
+  const updateMemberNoteInSession = async (sessionId: number, memberIndex: number, memberNote: string) => {
+    const current = sessions.find((s) => s.id === sessionId);
+    if (!current) return;
+    const updatedMembers = current.members.map((m, idx) => {
+      if (idx !== memberIndex) return m;
+      return { ...m, note: memberNote };
+    });
+    const updated = { ...current, members: updatedMembers };
+    setSessions((prev) => prev.map((s) => (s.id === sessionId ? updated : s)));
+    await syncSessionToBackend(updated);
   };
 
-  const transitionSessionStatus = (sessionId: number) => {
-    setSessions((prev) =>
-      prev.map((session) => {
-        if (session.id !== sessionId) return session;
+  const transitionSessionStatus = async (sessionId: number) => {
+    const current = sessions.find((s) => s.id === sessionId);
+    if (!current) return;
 
-        if (session.status === 'UPCOMING' || session.status === 'READY') {
-          showToast('Đã bắt đầu phiên đánh!');
-          return { ...session, status: 'IN_PROGRESS' };
-        } else if (session.status === 'IN_PROGRESS') {
-          showToast('Đã kết thúc phiên, chuyển sang chờ thanh toán!');
-          return { ...session, status: 'WAITING_PAYMENT' };
-        } else if (session.status === 'WAITING_PAYMENT') {
-          showToast('Đã chốt thanh toán & hoàn tất phiên!');
-          return {
-            ...session,
-            status: 'COMPLETED',
-            members: session.members.map((m) => ({ ...m, isPaid: true })),
-          };
-        }
-        return session;
-      })
-    );
+    let nextStatus: SessionStatus = current.status;
+    let toastMsg = '';
+    let updatedMembers = [...current.members];
+
+    if (current.status === 'UPCOMING' || current.status === 'READY') {
+      nextStatus = 'IN_PROGRESS';
+      toastMsg = 'Đã bắt đầu phiên đánh!';
+    } else if (current.status === 'IN_PROGRESS') {
+      nextStatus = 'WAITING_PAYMENT';
+      toastMsg = 'Đã kết thúc phiên, chuyển sang chờ thanh toán!';
+    } else if (current.status === 'WAITING_PAYMENT') {
+      nextStatus = 'COMPLETED';
+      toastMsg = 'Đã chốt thanh toán & hoàn tất phiên!';
+      updatedMembers = current.members.map((m) => ({ ...m, isPaid: true }));
+    }
+
+    const updated: PlaySession = {
+      ...current,
+      status: nextStatus,
+      members: updatedMembers,
+    };
+
+    setSessions((prev) => prev.map((s) => (s.id === sessionId ? updated : s)));
+    const res = await syncSessionToBackend(updated);
+    if (res) {
+      showToast(toastMsg);
+      if (nextStatus === 'COMPLETED') {
+        refreshShuttles();
+      }
+    }
   };
 
-  const cancelSession = (sessionId: number) => {
-    setSessions((prev) =>
-      prev.map((session) => {
-        if (session.id !== sessionId) return session;
-        return { ...session, status: 'CANCELLED' };
-      })
-    );
-    setSelectedSessionId(null);
-    showToast('Đã hủy phiên đánh cầu!');
+  const cancelSession = async (sessionId: number) => {
+    try {
+      const updated = await playSessionApi.cancel(sessionId);
+      setSessions((prev) => prev.map((s) => (s.id === sessionId ? updated : s)));
+      setSelectedSessionId(null);
+      showToast('Đã hủy phiên đánh cầu!');
+    } catch (err: any) {
+      console.error('Lỗi khi hủy phiên:', err);
+      showToast(err.message || 'Lỗi khi hủy phiên đánh!', 'error');
+    }
   };
 
   // --- MEMBERS ---
@@ -1017,6 +1142,9 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         removeMemberFromSession,
         transitionSessionStatus,
         cancelSession,
+        saveSessionDetail,
+        refreshSessions,
+        isLoadingSessions,
         createMember,
         updateMember,
         deleteMember,

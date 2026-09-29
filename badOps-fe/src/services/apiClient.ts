@@ -13,7 +13,12 @@ export const apiClient = axios.create({
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    const message = error.response?.data?.message || error.response?.data?.error || error.message || "Lỗi kết nối máy chủ";
+    const data = error.response?.data;
+    let message = data?.error || data?.message || error.message || 'Lỗi kết nối máy chủ';
+    if (data?.errors && Array.isArray(data.errors) && data.errors.length > 0) {
+      const details = data.errors.map((e: any) => e.message || `${e.field}: lỗi`).join(', ');
+      message = `${data.message ? data.message + ': ' : ''}${details}`;
+    }
     return Promise.reject(new Error(message));
-  },
+  }
 );
