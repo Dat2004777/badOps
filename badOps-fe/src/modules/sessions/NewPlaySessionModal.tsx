@@ -920,7 +920,7 @@ export const NewPlaySessionModal: React.FC = () => {
                         <input
                           type="text"
                           value={member.note || ''}
-                          placeholder="Ghi chú"
+                          placeholder="Thêm ghi chú"
                           onChange={(e) => handleUpdateMemberNote(idx, e.target.value)}
                           className="w-full bg-slate-50 hover:bg-white focus:bg-white text-slate-700 text-[10px] font-medium pl-1.5 pr-2 py-0.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-brand-500 placeholder:italic transition"
                         />
