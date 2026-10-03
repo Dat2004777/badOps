@@ -14,7 +14,7 @@
 | **Đặt lịch (Sessions)** | 🔴 Nghiêm trọng (Critical) | Kẹt trạng thái & Crash API | Không có nút bắt đầu đánh từ `UPCOMING`; Nhập tên sân mới gán ID âm làm sập API |
 | **Frontend Build** | 🟢 Đã xử lý (Fixed) | ✅ Build Passed 100% | Đã sửa 10 lỗi TypeScript compile errors, `npm run build` xuất bản Vite thành công |
 | **Cầu & Nhập kho** | 🟢 Đã xử lý (Fixed) | ✅ Đồng bộ 100% | Đã đồng bộ công thức tính giá vốn `pieceCost`, sửa hiển thị `formatVND` trong kho cầu, bỏ hardcode 12 quả/ống |
-| **Sân cầu (Courts)** | 🟡 Trung bình (Medium) | Cấu hình giá cố định | Hardcode giá 120.000đ khi thêm sân tự do thay vì lấy giá người dùng nhập |
+| **Sân cầu (Courts)** | 🟢 Không cần xử lý | Đã xử lý | Hardcode giá 120.000đ khi thêm sân tự do thay vì lấy giá người dùng nhập |
 
 ---
 
@@ -114,6 +114,24 @@
     - [`badOps-fe/src/modules/sessions/PlaySessionDetailModal.tsx`](badOps-fe/src/modules/sessions/PlaySessionDetailModal.tsx#L111-L115)
   - **Giải pháp:** Cho phép giữ chuỗi rỗng khi đang chỉnh sửa, chỉ chuyển về số `0` khi `onBlur`.
 
+- [x] **3.4. Bổ sung tính năng xóa phiên đánh đã hủy & Sửa nút Hủy trên thẻ phiên đánh** *(Đã xử lý)*
+  - **Hiện tượng:**
+    - Nút "Hủy" ngoài thẻ `PlaySessionCard` bị gán nhầm hành vi `openSessionDetail`, thiếu `relative z-30` khiến khi bấm bị kích hoạt sự kiện click của thẻ mở modal chi tiết thay vì hủy.
+    - Hệ thống chưa có API và giao diện để xóa bỏ các phiên đánh đã hủy (`CANCELLED`).
+  - **File liên quan:**
+    - [`badOps-be/src/services/playSession.service.ts`](badOps-be/src/services/playSession.service.ts)
+    - [`badOps-be/src/controllers/playSession.controller.ts`](badOps-be/src/controllers/playSession.controller.ts)
+    - [`badOps-be/src/routes/playSession.routes.ts`](badOps-be/src/routes/playSession.routes.ts)
+    - [`badOps-fe/src/services/playSessionApi.ts`](badOps-fe/src/services/playSessionApi.ts)
+    - [`badOps-fe/src/context/BadOpsContext.tsx`](badOps-fe/src/context/BadOpsContext.tsx)
+    - [`badOps-fe/src/modules/sessions/PlaySessionCard.tsx`](badOps-fe/src/modules/sessions/PlaySessionCard.tsx)
+    - [`badOps-fe/src/modules/sessions/PlaySessionDetailModal.tsx`](badOps-fe/src/modules/sessions/PlaySessionDetailModal.tsx)
+  - **Giải pháp:**
+    - BE: Bổ sung endpoint `DELETE /api/play-sessions/:id` (chỉ cho phép xóa khi session có trạng thái `CANCELLED` và tự động dọn dẹp session_courts, session_members, session_shuttles).
+    - FE: Thêm `playSessionApi.delete` và hàm `deleteSession` trong `BadOpsContext`.
+    - FE: Sửa nút "Hủy" trên `PlaySessionCard` nâng `relative z-30`, `e.stopPropagation()` và hiển thị Dialog popup xác nhận hủy.
+    - FE: Thêm nút "Xóa" trên thẻ `PlaySessionCard` và trong `PlaySessionDetailModal` khi phiên ở trạng thái `CANCELLED` kèm hộp thoại xác nhận xóa vĩnh viễn.
+
 ---
 
 ## 4. PHÂN HỆ 4: LUỒNG CẦU & KHO CẦU (SHUTTLES & RECEIPTS)
@@ -134,7 +152,7 @@
 
 ## 5. PHÂN HỆ 5: LUỒNG SÂN CẦU (COURTS)
 
-- [ ] **5.1. Bỏ gán cứng giá sân 120.000đ khi thêm sân tự do**
+- [x] **5.1. Bỏ gán cứng giá sân 120.000đ khi thêm sân tự do**
   - **Hiện tượng:** Khi thêm sân mới qua tên trong phiên đánh, hệ thống tự động gán mặc định 120.000đ/giờ thay vì cho phép dùng giá người dùng đã chỉ định trong modal.
   - **File liên quan:**
     - [`badOps-fe/src/context/BadOpsContext.tsx`](badOps-fe/src/context/BadOpsContext.tsx#L438) & [L608](badOps-fe/src/context/BadOpsContext.tsx#L608)

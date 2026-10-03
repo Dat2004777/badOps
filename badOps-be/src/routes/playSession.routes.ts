@@ -11,5 +11,6 @@ router.get("/:id", validateParams(ParamIdSchema), playSessionController.getById)
 router.post("/", validateBody(CreatePlaySessionSchema), playSessionController.create);
 router.put("/:id", validateParams(ParamIdSchema), validateBody(UpdatePlaySessionSchema), playSessionController.update);
 router.patch("/:id", validateParams(ParamIdSchema), playSessionController.cancel);
+router.delete("/:id", validateParams(ParamIdSchema), playSessionController.delete);
 
 export default router;

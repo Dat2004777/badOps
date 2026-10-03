@@ -193,7 +193,9 @@ export const ShuttleModal: React.FC = () => {
                 type="text"
                 value={
                   estimatedProfit > 0
-                    ? `+${estimatedProfit.toLocaleString('vi-VN')}/quả`
+                    ? `+${estimatedProfit.toLocaleString('vi-VN')}đ/quả`
+                    : estimatedProfit < 0
+                    ? `${estimatedProfit.toLocaleString('vi-VN')}đ/quả`
                     : '-'
                 }
                 disabled

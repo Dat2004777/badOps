@@ -104,6 +104,7 @@ interface BadOpsContextType {
   removeMemberFromSession: (sessionId: number, memberIndex: number) => void;
   transitionSessionStatus: (sessionId: number) => void;
   cancelSession: (sessionId: number) => void;
+  deleteSession: (sessionId: number) => Promise<void>;
   saveSessionDetail: (sessionId: number, note: string, serviceFee: number) => Promise<void>;
   refreshSessions: () => Promise<void>;
   isLoadingSessions: boolean;
@@ -935,6 +936,20 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   };
 
+  const deleteSession = async (sessionId: number) => {
+    try {
+      await playSessionApi.delete(sessionId);
+      setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+      if (selectedSessionId === sessionId) {
+        setSelectedSessionId(null);
+      }
+      showToast('Đã xóa phiên đánh cầu!');
+    } catch (err: any) {
+      console.error('Lỗi khi xóa phiên:', err);
+      showToast(err.message || 'Lỗi khi xóa phiên đánh!', 'error');
+    }
+  };
+
   // --- MEMBERS ---
   const createMember = async (fullName: string) => {
     const trimmed = fullName.trim();
@@ -1154,6 +1169,7 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         removeMemberFromSession,
         transitionSessionStatus,
         cancelSession,
+        deleteSession,
         saveSessionDetail,
         refreshSessions,
         isLoadingSessions,

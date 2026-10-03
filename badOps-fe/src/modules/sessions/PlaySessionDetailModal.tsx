@@ -48,6 +48,7 @@ export const PlaySessionDetailModal: React.FC = () => {
     removeMemberFromSession,
     transitionSessionStatus,
     cancelSession,
+    deleteSession,
     saveSessionDetail,
   } = useBadOps();
 
@@ -73,6 +74,7 @@ export const PlaySessionDetailModal: React.FC = () => {
 
   // Cancellation view
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   useEffect(() => {
     if (session) {
@@ -83,6 +85,7 @@ export const PlaySessionDetailModal: React.FC = () => {
       setIsAddShuttleOpen(false);
       setIsAddMemberOpen(false);
       setShowCancelConfirm(false);
+      setShowDeleteConfirm(false);
     }
   }, [session]);
 
@@ -791,14 +794,61 @@ export const PlaySessionDetailModal: React.FC = () => {
                 </Button>
               )
             ) : (
-              <Button
-                variant="secondary"
-                onClick={closeSessionDetail}
-                className="flex-1 py-2.5 text-xs font-bold"
-              >
-                Đóng
-              </Button>
+              <div className="flex items-center gap-2 flex-1">
+                {session.status === 'CANCELLED' && (
+                  <Button
+                    variant="destructive"
+                    onClick={() => setShowDeleteConfirm(true)}
+                    className="py-2.5 px-3.5 text-xs font-bold flex items-center justify-center gap-1.5"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Xóa phiên</span>
+                  </Button>
+                )}
+                <Button
+                  variant="secondary"
+                  onClick={closeSessionDetail}
+                  className="flex-1 py-2.5 text-xs font-bold"
+                >
+                  Đóng
+                </Button>
+              </div>
             )}
+          </div>
+        ) : showDeleteConfirm ? (
+          <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl space-y-2">
+            <div className="flex items-start gap-2 text-rose-700">
+              <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+              <div>
+                <p className="text-xs font-bold text-rose-900 leading-snug">
+                  Xác nhận xóa phiên đánh đã hủy?
+                </p>
+                <p className="text-[11px] text-rose-700/90 leading-snug mt-0.5">
+                  Bạn có chắc muốn xóa vĩnh viễn phiên tại {courtsDisplay}? Thao tác này không thể hoàn tác.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowDeleteConfirm(false)}
+                className="px-3 py-1.5 text-xs"
+              >
+                Không xóa
+              </Button>
+              <Button
+                variant="destructiveSolid"
+                size="sm"
+                onClick={async () => {
+                  await deleteSession(session.id);
+                  closeSessionDetail();
+                }}
+                className="px-3.5 py-1.5 text-xs"
+              >
+                Xác nhận xóa
+              </Button>
+            </div>
           </div>
         ) : (
           <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl space-y-2">

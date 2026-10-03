@@ -439,4 +439,28 @@ export const playSessionService = {
       });
     });
   },
+
+  delete: async (id: number) => {
+    return await prisma.$transaction(async (tx) => {
+      const session = await tx.playSession.findUnique({
+        where: { id },
+      });
+
+      if (!session) {
+        throw new Error(`Buổi chơi ID ${id} không tồn tại`);
+      }
+
+      if (session.status !== "CANCELLED") {
+        throw new Error("Chỉ có thể xóa các buổi chơi đã hủy");
+      }
+
+      await tx.playSessionCourt.deleteMany({ where: { playSessionId: id } });
+      await tx.playSessionMember.deleteMany({ where: { playSessionId: id } });
+      await tx.sessionShuttle.deleteMany({ where: { playSessionId: id } });
+
+      return await tx.playSession.delete({
+        where: { id },
+      });
+    });
+  },
 };

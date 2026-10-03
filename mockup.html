@@ -2789,7 +2789,7 @@
       container.innerHTML = courtsData.map(c => `
         <div onclick="openCourtModal(${c.id})" class="court-card cursor-pointer bg-white px-4 py-3 rounded-2xl border border-slate-200 flex items-center justify-between shadow-sm hover:border-brand-400 hover:bg-slate-50/70 active:scale-[0.99] transition">
           <span class="court-name text-sm font-semibold text-slate-800">${c.name}</span>
-          <span class="court-price text-xs font-bold text-brand-600 bg-brand-50 px-2.5 py-1 rounded-lg">${(c.pricePerHour / 1000).toFixed(0)}.000/h</span>
+          <span class="court-price text-xs font-bold text-brand-600 bg-brand-50 px-2.5 py-1 rounded-lg">${c.pricePerHour ? c.pricePerHour.toLocaleString('vi-VN') + 'đ/h' : '-'}</span>
         </div>
       `).join('');
     }
@@ -2808,7 +2808,7 @@
 
       container.innerHTML = shuttlesData.map(s => {
         const profit = s.sellPrice && s.buyPrice ? s.sellPrice - s.buyPrice : 0;
-        const profitText = profit > 0 ? `+${(profit / 1000).toFixed(0)}.000/quả` : '-';
+        const profitText = profit > 0 ? `+${profit.toLocaleString('vi-VN')}đ/quả` : profit < 0 ? `${profit.toLocaleString('vi-VN')}đ/quả` : '-';
         return `
           <div onclick="openShuttleModal(${s.id})" class="shuttle-card cursor-pointer bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm hover:border-brand-400 hover:bg-slate-50/70 active:scale-[0.99] transition">
             <div class="flex items-center justify-between">
@@ -2818,11 +2818,11 @@
             <div class="grid grid-cols-3 gap-1.5 mt-2.5 pt-2 border-t border-slate-100 text-xs">
               <div class="flex flex-col">
                 <span class="text-slate-400 text-[10px]">Thu vào:</span>
-                <span class="font-bold text-slate-700">${s.buyPrice ? (s.buyPrice / 1000).toFixed(0) + '.000/quả' : '-'}</span>
+                <span class="font-bold text-slate-700">${s.buyPrice ? s.buyPrice.toLocaleString('vi-VN') + 'đ/quả' : '-'}</span>
               </div>
               <div class="flex flex-col">
                 <span class="text-slate-400 text-[10px]">Bán ra:</span>
-                <span class="font-bold text-brand-600">${s.sellPrice ? (s.sellPrice / 1000).toFixed(0) + '.000/quả' : '-'}</span>
+                <span class="font-bold text-brand-600">${s.sellPrice ? s.sellPrice.toLocaleString('vi-VN') + 'đ/quả' : '-'}</span>
               </div>
               <div class="flex flex-col items-end">
                 <span class="text-slate-400 text-[10px]">Lãi / quả:</span>
