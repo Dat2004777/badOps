@@ -103,4 +103,8 @@ export const playSessionApi = {
     const res = await apiClient.patch<any>(`/play-sessions/${id}`);
     return mapBackendPlaySession(res.data);
   },
+
+  delete: async (id: number): Promise<void> => {
+    await apiClient.delete(`/play-sessions/${id}`);
+  },
 };

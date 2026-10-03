@@ -62,7 +62,9 @@ export const ShuttleReceiptsSubscreen: React.FC = () => {
       ) : (
         <div className="space-y-3">
           {filteredReceipts.map((receipt) => {
-            const pieceCost = receipt.pieceCost || Math.round(receipt.tubePrice / 12);
+            const matchedShuttle = shuttles.find((s) => s.id === receipt.shuttleId);
+            const pieces = matchedShuttle?.piecesPerTube || 12;
+            const pieceCost = receipt.pieceCost || (receipt.tubePrice && pieces ? Math.round(receipt.tubePrice / pieces) : 0);
             const totalAmount = receipt.totalAmount || receipt.tubeQuantity * receipt.tubePrice;
 
             return (

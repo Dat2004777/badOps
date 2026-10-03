@@ -137,7 +137,7 @@ export const playSessionService = {
         seenShuttleIds.add(item.shuttleId);
 
         const shuttle = await tx.shuttle.findUnique({
-          select: { id: true, pieceSellPrice: true, isDeleted: true },
+          select: { id: true, shuttleName: true, pieceSellPrice: true, remainingQuantity: true, isDeleted: true },
           where: { id: item.shuttleId },
         });
 
@@ -146,11 +146,19 @@ export const playSessionService = {
         }
 
         if (shuttle.isDeleted) {
-          throw new Error(`Loại cầu ID ${item.shuttleId} đã bị ngừng sử dụng`);
+          throw new Error(`Loại cầu "${shuttle.shuttleName}" đã bị ngừng sử dụng`);
+        }
+
+        if (shuttle.remainingQuantity <= 0) {
+          throw new Error(`Loại cầu "${shuttle.shuttleName}" đã hết trong kho (tồn: 0 quả)`);
+        }
+
+        if (shuttle.remainingQuantity < item.quantity) {
+          throw new Error(`Kho không đủ cầu "${shuttle.shuttleName}" (tồn kho: ${shuttle.remainingQuantity}, yêu cầu: ${item.quantity})`);
         }
 
         if (shuttle.pieceSellPrice === null || shuttle.pieceSellPrice === undefined) {
-          throw new Error(`Loại cầu ID ${item.shuttleId} chưa được cấu hình giá bán (pieceSellPrice)`);
+          throw new Error(`Loại cầu "${shuttle.shuttleName}" chưa được cấu hình giá bán (pieceSellPrice)`);
         }
 
         const unitPrice = shuttle.pieceSellPrice;
@@ -314,9 +322,13 @@ export const playSessionService = {
           throw new Error(`Loại cầu "${shuttle.shuttleName}" chưa được cấu hình giá bán`);
         }
 
-        // Kiểm tra tồn kho trước khi chốt
-        if (data.status === "COMPLETED" && shuttle.remainingQuantity < item.quantity) {
-          throw new Error(`Kho không đủ cầu "${shuttle.shuttleName}" để chốt sổ (tồn: ${shuttle.remainingQuantity}, cần: ${item.quantity})`);
+        // Kiểm tra tồn kho
+        if (shuttle.remainingQuantity <= 0) {
+          throw new Error(`Loại cầu "${shuttle.shuttleName}" đã hết trong kho (tồn: 0 quả)`);
+        }
+
+        if (shuttle.remainingQuantity < item.quantity) {
+          throw new Error(`Kho không đủ cầu "${shuttle.shuttleName}" (tồn kho: ${shuttle.remainingQuantity}, cần: ${item.quantity})`);
         }
 
         const unitPrice = shuttle.pieceSellPrice;
@@ -436,6 +448,30 @@ export const playSessionService = {
           status: "CANCELLED",
         },
         select: playSessionSelect,
+      });
+    });
+  },
+
+  delete: async (id: number) => {
+    return await prisma.$transaction(async (tx) => {
+      const session = await tx.playSession.findUnique({
+        where: { id },
+      });
+
+      if (!session) {
+        throw new Error(`Buổi chơi ID ${id} không tồn tại`);
+      }
+
+      if (session.status !== "CANCELLED") {
+        throw new Error("Chỉ có thể xóa các buổi chơi đã hủy");
+      }
+
+      await tx.playSessionCourt.deleteMany({ where: { playSessionId: id } });
+      await tx.playSessionMember.deleteMany({ where: { playSessionId: id } });
+      await tx.sessionShuttle.deleteMany({ where: { playSessionId: id } });
+
+      return await tx.playSession.delete({
+        where: { id },
       });
     });
   },

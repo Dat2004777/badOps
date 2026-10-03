@@ -43,6 +43,7 @@ export const NewPlaySessionModal: React.FC = () => {
     members: clubMembers,
     shuttles,
     createSession,
+    showToast,
   } = useBadOps();
 
   // Basic session details
@@ -66,7 +67,7 @@ export const NewPlaySessionModal: React.FC = () => {
   const [newCourtRate, setNewCourtRate] = useState('120000');
 
   const [isAddShuttleOpen, setIsAddShuttleOpen] = useState(false);
-  const [newShuttleId, setNewShuttleId] = useState<number | ''>('');
+  const [newShuttleName, setNewShuttleName] = useState('');
   const [newShuttleQty, setNewShuttleQty] = useState('1');
 
   const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
@@ -125,7 +126,7 @@ export const NewPlaySessionModal: React.FC = () => {
       setNewCourtName('');
       setNewCourtRate('120000');
       setIsAddShuttleOpen(false);
-      setNewShuttleId('');
+      setNewShuttleName('');
       setNewShuttleQty('1');
       setIsAddMemberOpen(false);
       setNewMemberName('');
@@ -156,9 +157,6 @@ export const NewPlaySessionModal: React.FC = () => {
   const totalShuttlesCount = selectedShuttles.reduce((sum, item) => sum + item.quantity, 0);
 
   // Available options to add
-  const availableCourtsToAdd = clubCourts.filter(
-    (c) => !selectedCourts.some((sc) => sc.courtId === c.id)
-  );
 
   const availableClubMembers = clubMembers.filter(
     (cm) =>
@@ -217,14 +215,62 @@ export const NewPlaySessionModal: React.FC = () => {
     );
   };
 
+  const handleUpdateCourtName = (index: number, newName: string) => {
+    const trimmed = newName.trim();
+    const matched = clubCourts.find(
+      (c) => c.courtName.toLowerCase() === trimmed.toLowerCase()
+    );
+    setSelectedCourts((prev) =>
+      prev.map((c, idx) => {
+        if (idx !== index) return c;
+        return {
+          ...c,
+          courtId: matched ? matched.id : (c.courtId > 0 && c.courtName.toLowerCase() === trimmed.toLowerCase() ? c.courtId : -Date.now()),
+          courtName: newName,
+          pricePerHour: matched ? matched.pricePerHour : c.pricePerHour,
+        };
+      })
+    );
+  };
+
   // Handlers for Shuttles
   const handleConfirmAddShuttle = () => {
-    if (!newShuttleId) return;
-    const shuttle = shuttles.find((s) => s.id === Number(newShuttleId));
-    if (!shuttle) return;
+    const trimmed = newShuttleName.trim();
+    if (!trimmed) return;
+    const shuttle = shuttles.find(
+      (s) => s.shuttleName.toLowerCase() === trimmed.toLowerCase()
+    );
+
+    if (!shuttle) {
+      showToast(`Loại cầu "${trimmed}" không tồn tại trong kho! Vui lòng lập phiếu nhập kho trước.`, 'error');
+      return;
+    }
+
+    if (shuttle.remainingQuantity <= 0) {
+      showToast(`Loại cầu "${shuttle.shuttleName}" đã hết hàng (tồn kho: 0 quả)! Không thể thêm.`, 'error');
+      return;
+    }
 
     const qty = parseInt(newShuttleQty, 10) || 1;
-    const existingIndex = selectedShuttles.findIndex((s) => s.shuttleId === shuttle.id);
+    const existing = selectedShuttles.find(
+      (s) => s.shuttleId === shuttle.id || s.shuttleName.toLowerCase() === trimmed.toLowerCase()
+    );
+    const currentQty = existing ? existing.quantity : 0;
+
+    if (currentQty + qty > shuttle.remainingQuantity) {
+      showToast(
+        `Kho chỉ còn ${shuttle.remainingQuantity} quả "${shuttle.shuttleName}" (đã chọn: ${currentQty}). Không đủ số lượng!`,
+        'error'
+      );
+      return;
+    }
+
+    const shuttleId = shuttle.id;
+    const sellPrice = shuttle.pieceSellPrice || 25000;
+
+    const existingIndex = selectedShuttles.findIndex(
+      (s) => s.shuttleId === shuttle.id || s.shuttleName.toLowerCase() === trimmed.toLowerCase()
+    );
 
     if (existingIndex >= 0) {
       setSelectedShuttles((prev) =>
@@ -236,20 +282,47 @@ export const NewPlaySessionModal: React.FC = () => {
       setSelectedShuttles((prev) => [
         ...prev,
         {
-          shuttleId: shuttle.id,
+          shuttleId,
           shuttleName: shuttle.shuttleName,
           quantity: qty,
-          pricePerPiece: shuttle.pieceSellPrice || 25000,
+          pricePerPiece: sellPrice,
         },
       ]);
     }
 
-    setNewShuttleId('');
+    setNewShuttleName('');
     setNewShuttleQty('1');
     setIsAddShuttleOpen(false);
   };
 
+  const handleUpdateShuttleName = (index: number, newName: string) => {
+    const trimmed = newName.trim();
+    const matched = shuttles.find(
+      (s) => s.shuttleName.toLowerCase() === trimmed.toLowerCase()
+    );
+    setSelectedShuttles((prev) =>
+      prev.map((s, idx) => {
+        if (idx !== index) return s;
+        return {
+          ...s,
+          shuttleId: matched ? matched.id : (s.shuttleId > 0 && s.shuttleName.toLowerCase() === trimmed.toLowerCase() ? s.shuttleId : -Date.now()),
+          shuttleName: newName,
+          pricePerPiece: matched && matched.pieceSellPrice ? matched.pieceSellPrice : s.pricePerPiece,
+        };
+      })
+    );
+  };
+
   const handleChangeShuttleQty = (index: number, delta: number) => {
+    const target = selectedShuttles[index];
+    if (!target) return;
+    if (delta > 0) {
+      const dbShuttle = shuttles.find((s) => s.id === target.shuttleId || s.shuttleName.toLowerCase() === target.shuttleName.toLowerCase());
+      if (dbShuttle && target.quantity + delta > dbShuttle.remainingQuantity) {
+        showToast(`Kho chỉ còn tối đa ${dbShuttle.remainingQuantity} quả "${dbShuttle.shuttleName}"!`, 'error');
+        return;
+      }
+    }
     setSelectedShuttles((prev) =>
       prev
         .map((s, idx) => {
@@ -262,8 +335,16 @@ export const NewPlaySessionModal: React.FC = () => {
   };
 
   const handleSetShuttleQtyDirect = (index: number, qty: number) => {
+    const target = selectedShuttles[index];
+    if (!target) return;
+    const dbShuttle = shuttles.find((s) => s.id === target.shuttleId || s.shuttleName.toLowerCase() === target.shuttleName.toLowerCase());
+    let finalQty = Math.max(1, qty);
+    if (dbShuttle && finalQty > dbShuttle.remainingQuantity) {
+      showToast(`Kho chỉ còn tối đa ${dbShuttle.remainingQuantity} quả "${dbShuttle.shuttleName}"!`, 'error');
+      finalQty = Math.max(1, dbShuttle.remainingQuantity);
+    }
     setSelectedShuttles((prev) =>
-      prev.map((s, idx) => (idx === index ? { ...s, quantity: Math.max(1, qty) } : s))
+      prev.map((s, idx) => (idx === index ? { ...s, quantity: finalQty } : s))
     );
   };
 
@@ -403,11 +484,6 @@ export const NewPlaySessionModal: React.FC = () => {
                 className="bg-slate-50 border border-slate-200 rounded px-1 py-0.5 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-brand-500"
               />
             </span>
-            <span className="text-slate-300">•</span>
-            <span className="flex items-center gap-1 font-medium text-slate-600">
-              <Users className="w-3.5 h-3.5 text-slate-400" />
-              {totalMembersCount} người
-            </span>
           </div>
 
           {/* Row 3: Note Input */}
@@ -469,7 +545,7 @@ export const NewPlaySessionModal: React.FC = () => {
                     className="w-full bg-white border border-slate-200 text-slate-800 rounded-lg p-1.5 text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-brand-500"
                   />
                   <datalist id="newPlaySessionCourtsDatalist">
-                    {availableCourtsToAdd.map((c) => (
+                    {clubCourts.map((c) => (
                       <option key={c.id} value={c.courtName}>
                         {c.courtName} ({formatVND(c.pricePerHour)}/h)
                       </option>
@@ -520,6 +596,13 @@ export const NewPlaySessionModal: React.FC = () => {
             )}
 
             {/* List of Courts Added */}
+            <datalist id="sessionAllCourtsDatalist">
+              {clubCourts.map((c) => (
+                <option key={c.id} value={c.courtName}>
+                  {c.courtName} ({formatVND(c.pricePerHour)}/h)
+                </option>
+              ))}
+            </datalist>
             <div className="space-y-1.5 bg-slate-50 p-2 rounded-xl border border-slate-100 max-h-[128px] overflow-y-auto">
               {selectedCourts.length === 0 ? (
                 <div className="text-center py-2 text-rose-500 italic text-[11px] font-medium">
@@ -532,9 +615,16 @@ export const NewPlaySessionModal: React.FC = () => {
                     className="flex justify-between items-center p-1.5 bg-white rounded-lg border border-slate-200/80 gap-2"
                   >
                     <div className="min-w-0 flex-1">
-                      <span className="font-bold text-slate-800 block text-xs truncate">
-                        {court.courtName}
-                      </span>
+                      <div className="relative">
+                        <input
+                          type="text"
+                          list="sessionAllCourtsDatalist"
+                          value={court.courtName}
+                          onChange={(e) => handleUpdateCourtName(idx, e.target.value)}
+                          placeholder="Tên sân..."
+                          className="w-full bg-transparent font-bold text-slate-800 text-xs focus:bg-white focus:outline-none focus:ring-1 focus:ring-brand-500 rounded px-1 -ml-1 border border-transparent focus:border-slate-200 transition truncate"
+                        />
+                      </div>
                       <div className="flex items-center gap-1.5 mt-0.5">
                         <div className="relative flex items-center w-28">
                           <input
@@ -605,22 +695,35 @@ export const NewPlaySessionModal: React.FC = () => {
               <div className="grid grid-cols-3 gap-2">
                 <div className="col-span-2">
                   <label className="block text-[10px] font-bold text-slate-600 mb-1">
-                    Chọn loại cầu:
+                    Chọn hoặc gõ loại cầu:
                   </label>
-                  <select
-                    value={newShuttleId}
-                    onChange={(e) => setNewShuttleId(e.target.value ? Number(e.target.value) : '')}
+                  <input
+                    type="text"
+                    list="newPlaySessionShuttlesDatalist"
+                    value={newShuttleName}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setNewShuttleName(val);
+                      const matched = shuttles.find(
+                        (s) => s.shuttleName.toLowerCase() === val.toLowerCase().trim()
+                      );
+                      if (matched && matched.pieceSellPrice) {
+                        // Keep price consistent if needed
+                      }
+                    }}
+                    placeholder="Gõ hoặc chọn loại cầu..."
+                    autoFocus
                     className="w-full bg-white border border-slate-200 text-slate-800 rounded-lg p-1.5 text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-brand-500"
-                  >
-                    <option value="">-- Chọn loại cầu --</option>
+                  />
+                  <datalist id="newPlaySessionShuttlesDatalist">
                     {shuttles
                       .filter((s) => s.status === 'IN_USE')
                       .map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.shuttleName} (Kho: {s.remainingQuantity} | {formatVND(s.pieceSellPrice || 0)})
+                        <option key={s.id} value={s.shuttleName}>
+                          {s.shuttleName} {s.remainingQuantity <= 0 ? '(HẾT HÀNG - Tồn: 0)' : `(Kho: ${s.remainingQuantity} | ${formatVND(s.pieceSellPrice || 0)})`}
                         </option>
                       ))}
-                  </select>
+                  </datalist>
                 </div>
                 <div>
                   <label className="block text-[10px] font-bold text-slate-600 mb-1">
@@ -656,6 +759,13 @@ export const NewPlaySessionModal: React.FC = () => {
           )}
 
           {/* List of Shuttles Used */}
+          <datalist id="sessionAllShuttlesDatalist">
+            {shuttles.map((s) => (
+              <option key={s.id} value={s.shuttleName}>
+                {s.shuttleName} {s.remainingQuantity <= 0 ? '(HẾT HÀNG - Tồn: 0)' : `(Kho: ${s.remainingQuantity} | ${formatVND(s.pieceSellPrice || 0)})`}
+              </option>
+            ))}
+          </datalist>
           <div className="space-y-1.5 bg-slate-50 p-2 rounded-xl border border-slate-100 max-h-[128px] overflow-y-auto">
             {selectedShuttles.length === 0 ? (
               <div className="text-center py-2 text-slate-400 italic text-[11px]">
@@ -668,9 +778,16 @@ export const NewPlaySessionModal: React.FC = () => {
                   className="flex justify-between items-center p-1.5 bg-white rounded-lg border border-slate-200/80 gap-2"
                 >
                   <div className="min-w-0 flex-1">
-                    <span className="font-bold text-slate-800 block text-xs truncate">
-                      {item.shuttleName}
-                    </span>
+                    <div className="relative">
+                      <input
+                        type="text"
+                        list="sessionAllShuttlesDatalist"
+                        value={item.shuttleName}
+                        onChange={(e) => handleUpdateShuttleName(idx, e.target.value)}
+                        placeholder="Tên loại cầu..."
+                        className="w-full bg-transparent font-bold text-slate-800 text-xs focus:bg-white focus:outline-none focus:ring-1 focus:ring-brand-500 rounded px-1 -ml-1 border border-transparent focus:border-slate-200 transition truncate"
+                      />
+                    </div>
                     <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                       <div className="flex items-center border border-slate-200 rounded-md bg-slate-50">
                         <button
@@ -792,7 +909,7 @@ export const NewPlaySessionModal: React.FC = () => {
                   type="text"
                   value={newMemberNote}
                   onChange={(e) => setNewMemberNote(e.target.value)}
-                  placeholder="Ví dụ: Đã trả tiền mặt, chỉ đánh 1h..."
+                  placeholder="Thêm ghi chú"
                   className="w-full bg-white border border-slate-200 text-slate-800 rounded-lg p-1.5 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-brand-500"
                 />
               </div>
@@ -842,7 +959,7 @@ export const NewPlaySessionModal: React.FC = () => {
                         <input
                           type="text"
                           value={member.note || ''}
-                          placeholder="Ghi chú"
+                          placeholder="Thêm ghi chú"
                           onChange={(e) => handleUpdateMemberNote(idx, e.target.value)}
                           className="w-full bg-slate-50 hover:bg-white focus:bg-white text-slate-700 text-[10px] font-medium pl-1.5 pr-2 py-0.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-brand-500 placeholder:italic transition"
                         />
@@ -949,7 +1066,7 @@ export const NewPlaySessionModal: React.FC = () => {
             disabled={selectedCourts.length === 0 || isSubmitting}
             className="flex-1 py-2 text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white shadow-md shadow-brand-500/25 disabled:opacity-50"
           >
-            {isSubmitting ? 'Đang tạo...' : `Tạo Lịch Đánh (${selectedCourts.length} sân)`}
+            {isSubmitting ? 'Đang tạo...' : "Tạo Lịch Đánh"}
           </Button>
         </div>
       </DialogFooter>

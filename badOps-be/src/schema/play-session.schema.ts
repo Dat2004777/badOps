@@ -22,7 +22,7 @@ export const SessionShuttleInputSchema = z.object({
 
 export const PlaySessionCourtInputSchema = z.object({
   courtId: z.number().int().positive("courtId phải lớn hơn 0"),
-  pricePerHour: z.number().int().nonnegative("Đơn giá sân phải >= 0").optional(),
+  pricePerHour: z.number().int().nonnegative("Đơn giá sân phải >= 0").max(2147483647, "Đơn giá không được vượt quá 2 tỷ").optional(),
 });
 
 export const PlaySessionCourtItemSchema = z.union([
@@ -36,7 +36,7 @@ export const CreatePlaySessionSchema = z
     courtId: z.number().int().positive("courtId phải > 0").optional(), // Hỗ trợ backward compatibility
     startTime: z.string("Thời gian bắt đầu là bắt buộc").datetime("Thời gian bắt đầu không đúng định dạng"),
     endTime: z.string("Thời gian kết thúc là bắt buộc").datetime("Thời gian kết thúc không đúng định dạng"),
-    totalServiceFee: z.number().int().nonnegative("Tiền dịch vụ phải >= 0"),
+    totalServiceFee: z.number().int().nonnegative("Tiền dịch vụ phải >= 0").max(2147483647, "Tiền dịch vụ không được vượt quá 2 tỷ"),
     note: z.string().trim().nullable().optional(),
     members: z.array(PlaySessionMemberInputSchema).default([]),
     shuttlesUsed: z.array(SessionShuttleInputSchema).default([]),

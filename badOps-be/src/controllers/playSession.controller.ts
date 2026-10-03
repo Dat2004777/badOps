@@ -54,4 +54,18 @@ export const playSessionController = {
       return res.status(500).json({ message: "Lỗi hủy lịch sử", error: error?.message });
     }
   },
+
+  delete: async (req: Request, res: Response) => {
+    try {
+      const id = Number(req.params.id);
+      const deletedSession = await playSessionService.delete(id);
+      return res.status(200).json({
+        message: "Xóa phiên chơi thành công",
+        data: deletedSession,
+      });
+    } catch (error: any) {
+      console.log("Lỗi tại delete: playSessionController", error);
+      return res.status(500).json({ message: error?.message || "Lỗi xóa phiên chơi", error: error?.message });
+    }
+  },
 };

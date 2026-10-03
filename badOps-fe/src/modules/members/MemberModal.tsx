@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { UserPen, Trash2, Save, AlertTriangle } from 'lucide-react';
 import { Dialog, DialogHeader, DialogContent, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -21,6 +21,17 @@ export const MemberModal: React.FC = () => {
   const [name, setName] = useState('');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const isComposingRef = useRef(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      const timer = setTimeout(() => {
+        inputRef.current?.focus();
+      }, 120);
+      return () => clearTimeout(timer);
+    }
+  }, [isOpen]);
 
   useEffect(() => {
     if (isNew) {
@@ -98,14 +109,27 @@ export const MemberModal: React.FC = () => {
             </span>
           </div>
           <input
+            ref={inputRef}
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
+            onCompositionStart={() => {
+              isComposingRef.current = true;
+            }}
+            onCompositionEnd={(e) => {
+              isComposingRef.current = false;
+              setName(e.currentTarget.value);
+            }}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && isDirty) handleSave();
+              if (e.key === 'Enter' && !isComposingRef.current && !e.nativeEvent.isComposing && isDirty) {
+                handleSave();
+              }
             }}
             placeholder="Nhập tên thành viên..."
-            autoFocus
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="words"
+            spellCheck={false}
             className="w-full bg-white border border-brand-400 ring-2 ring-brand-500/20 text-slate-800 rounded-xl px-3.5 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-brand-500 shadow-sm transition"
           />
         </div>

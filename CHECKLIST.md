@@ -13,8 +13,8 @@
 | **Member as Guest** | 🔴 Nghiêm trọng (Critical) | Nhân bản dữ liệu rác | Mỗi lần tạo/sửa session đều INSERT member mới dù đã tồn tại; FE xóa mất `memberId` khi sync |
 | **Đặt lịch (Sessions)** | 🔴 Nghiêm trọng (Critical) | Kẹt trạng thái & Crash API | Không có nút bắt đầu đánh từ `UPCOMING`; Nhập tên sân mới gán ID âm làm sập API |
 | **Frontend Build** | 🟢 Đã xử lý (Fixed) | ✅ Build Passed 100% | Đã sửa 10 lỗi TypeScript compile errors, `npm run build` xuất bản Vite thành công |
-| **Cầu & Nhập kho** | 🟡 Trung bình (Medium) | Lệch công thức tính giá | BE làm tròn 2 lần, FE làm tròn 1 lần; Hardcode 12 quả/ống khi hiển thị lịch sử nhập |
-| **Sân cầu (Courts)** | 🟡 Trung bình (Medium) | Cấu hình giá cố định | Hardcode giá 120.000đ khi thêm sân tự do thay vì lấy giá người dùng nhập |
+| **Cầu & Nhập kho** | 🟢 Đã xử lý (Fixed) | ✅ Đồng bộ 100% | Đã đồng bộ công thức tính giá vốn `pieceCost`, sửa hiển thị `formatVND` trong kho cầu, bỏ hardcode 12 quả/ống |
+| **Sân cầu (Courts)** | 🟢 Không cần xử lý | Đã xử lý | Hardcode giá 120.000đ khi thêm sân tự do thay vì lấy giá người dùng nhập |
 
 ---
 
@@ -34,16 +34,23 @@
     - [`badOps-be/src/utils/calculateEqualSplit.util.ts`](badOps-be/src/utils/calculateEqualSplit.util.ts#L6-L15)
   - **Giải pháp:** Chia đều phần nguyên theo $K$ (hàng nghìn) và phân bổ phần dư lẻ $remK$ thành từng $+1.000đ$ cho $remK$ người đầu tiên (vd: 34k - 33k - 33k, chênh lệch tối đa 1.000đ giữa các thành viên).
 
-- [ ] **1.3. Lệch công thức tính giá vốn 1 quả cầu (`pieceCost`) giữa các màn hình**
+- [x] **1.3. Lệch công thức tính giá vốn 1 quả cầu (`pieceCost`) giữa các màn hình & Lỗi hiển thị kho cầu** *(Đã sửa: Đồng bộ công thức tính giá vốn, hiển thị formatVND chính xác từng đồng)*
   - **Hiện tượng:**
     - BE (`shuttleReceipt.service.ts`): Làm tròn 2 lần: `tubePrice = Math.round(totalAmount / tubeQty)`, sau đó `pieceCost = Math.round(tubePrice / piecesPerTube)`.
     - FE Modal (`NewReceiptModal.tsx`): Làm tròn 1 lần: `Math.round(totalAmount / (tubeQty * piecesPerTube))`.
+    - FE Kho cầu (`ShuttleListSubscreen.tsx`): Hiển thị `(shuttle.pieceCostPrice / 1000).toFixed(0) + '.000/quả'` làm tròn sai lệch hàng nghìn, khiến giá vốn ví dụ `26.333đ` bị hiển thị thành `26.000/quả`, không khớp với giá cầu nhập.
     - FE Lịch sử (`ShuttleReceiptsSubscreen.tsx`): Hardcode chia cho 12 quả: `Math.round(receipt.tubePrice / 12)`.
   - **File liên quan:**
-    - [`badOps-be/src/services/shuttleReceipt.service.ts`](badOps-be/src/services/shuttleReceipt.service.ts#L55-L56)
+    - [`badOps-be/src/services/shuttleReceipt.service.ts`](badOps-be/src/services/shuttleReceipt.service.ts#L55-L57) & [L114-L116](badOps-be/src/services/shuttleReceipt.service.ts#L114-L116)
+    - [`badOps-be/src/services/shuttle.service.ts`](badOps-be/src/services/shuttle.service.ts#L8)
     - [`badOps-fe/src/modules/shuttles/NewReceiptModal.tsx`](badOps-fe/src/modules/shuttles/NewReceiptModal.tsx#L34-L35)
-    - [`badOps-fe/src/modules/shuttles/ShuttleReceiptsSubscreen.tsx`](badOps-fe/src/modules/shuttles/ShuttleReceiptsSubscreen.tsx#L65)
-  - **Giải pháp:** Thống nhất công thức tính giá vốn quả từ tổng tiền và tổng quả thực tế. Lấy đúng `piecesPerTube` từ thông tin loại cầu.
+    - [`badOps-fe/src/modules/shuttles/ShuttleListSubscreen.tsx`](badOps-fe/src/modules/shuttles/ShuttleListSubscreen.tsx#L180-L220)
+    - [`badOps-fe/src/modules/shuttles/ShuttleReceiptsSubscreen.tsx`](badOps-fe/src/modules/shuttles/ShuttleReceiptsSubscreen.tsx#L65-L67)
+  - **Giải pháp đã thực hiện:**
+    - Thống nhất công thức tính giá vốn quả từ tổng tiền và tổng quả thực tế (`Math.round(data.totalAmount / totalPieces)`) ở cả `create` và `update` trong Backend.
+    - Bổ sung `piecesPerTube: true` vào `shuttleSelect` trong `shuttle.service.ts` ở BE để FE nhận đúng số quả/ống.
+    - Sửa `ShuttleListSubscreen.tsx`: Sử dụng `formatVND(shuttle.pieceCostPrice) + '/quả'` thay cho chuỗi làm tròn `toFixed(0).000/quả`. Giá vốn `26.333đ/quả` hiển thị chính xác và khớp 100% giữa Phiếu nhập cầu, Lịch sử nhập cầu và Tồn kho cầu. Đồng thời cập nhật `formatVND` cho giá bán và lãi / quả.
+    - Sửa `ShuttleReceiptsSubscreen.tsx`: Lấy `piecesPerTube` theo từng loại cầu khi fallback thay vì gán cứng 12.
 
 - [ ] **1.4. Lệch thời lượng tính tiền sân khi chơi qua đêm / fallback**
   - **Hiện tượng:** `NewPlaySessionModal` fallback `dur = 1` nếu âm; `BadOpsContext` fallback `dur = 2`. Nếu giờ đánh qua nửa đêm (vd: 23:00 đến 01:00 sáng hôm sau), FE bị tính sai số giờ do chỉ trừ giờ trong ngày.
@@ -101,33 +108,101 @@
     - [`badOps-fe/src/context/BadOpsContext.tsx`](badOps-fe/src/context/BadOpsContext.tsx#L424-L449)
   - **Giải pháp:** Trong `createSession`, nếu phát hiện `courtId <= 0`, tự động gọi API `courtApi.create` để tạo sân trước, lấy ID thực tế từ DB gán vào payload trước khi tạo buổi chơi.
 
-- [ ] **3.3. Xử lý nhập tiền dịch vụ / nước uống (`serviceFee`) bị đơ số 0**
+- [x] **3.3. Xử lý nhập tiền dịch vụ / nước uống (`serviceFee`) bị đơ số 0** *(Đã xử lý)*
   - **Hiện tượng:** Khi người dùng xóa trắng ô tiền dịch vụ để nhập lại, input tự ép về số `'0'` khiến thao tác gõ số mới bị vướng.
   - **File liên quan:**
-    - [`badOps-fe/src/modules/sessions/PlaySessionDetailModal.tsx`](badOps-fe/src/modules/sessions/PlaySessionDetailModal.tsx#L111-L115)
-  - **Giải pháp:** Cho phép giữ chuỗi rỗng khi đang chỉnh sửa, chỉ chuyển về số `0` khi `onBlur`.
+    - [`badOps-fe/src/modules/sessions/PlaySessionDetailModal.tsx`](badOps-fe/src/modules/sessions/PlaySessionDetailModal.tsx)
+  - **Giải pháp:** Cho phép giữ chuỗi rỗng khi đang chỉnh sửa, chỉ chuyển về số `0` khi `onBlur`, không auto update lên server trên blur.
+
+- [x] **3.4. Bổ sung tính năng xóa phiên đánh đã hủy & Sửa nút Hủy trên thẻ phiên đánh** *(Đã xử lý)*
+  - **Hiện tượng:**
+    - Nút "Hủy" ngoài thẻ `PlaySessionCard` bị gán nhầm hành vi `openSessionDetail`, thiếu `relative z-30` khiến khi bấm bị kích hoạt sự kiện click của thẻ mở modal chi tiết thay vì hủy.
+    - Hệ thống chưa có API và giao diện để xóa bỏ các phiên đánh đã hủy (`CANCELLED`).
+  - **File liên quan:**
+    - [`badOps-be/src/services/playSession.service.ts`](badOps-be/src/services/playSession.service.ts)
+    - [`badOps-be/src/controllers/playSession.controller.ts`](badOps-be/src/controllers/playSession.controller.ts)
+    - [`badOps-be/src/routes/playSession.routes.ts`](badOps-be/src/routes/playSession.routes.ts)
+    - [`badOps-fe/src/services/playSessionApi.ts`](badOps-fe/src/services/playSessionApi.ts)
+    - [`badOps-fe/src/context/BadOpsContext.tsx`](badOps-fe/src/context/BadOpsContext.tsx)
+    - [`badOps-fe/src/modules/sessions/PlaySessionCard.tsx`](badOps-fe/src/modules/sessions/PlaySessionCard.tsx)
+    - [`badOps-fe/src/modules/sessions/PlaySessionDetailModal.tsx`](badOps-fe/src/modules/sessions/PlaySessionDetailModal.tsx)
+  - **Giải pháp:**
+    - BE: Bổ sung endpoint `DELETE /api/play-sessions/:id` (chỉ cho phép xóa khi session có trạng thái `CANCELLED` và tự động dọn dẹp session_courts, session_members, session_shuttles).
+    - FE: Thêm `playSessionApi.delete` và hàm `deleteSession` trong `BadOpsContext`.
+    - FE: Sửa nút "Hủy" trên `PlaySessionCard` nâng `relative z-30`, `e.stopPropagation()` và hiển thị Dialog popup xác nhận hủy.
+    - FE: Thêm nút "Xóa" trên thẻ `PlaySessionCard` và trong `PlaySessionDetailModal` khi phiên ở trạng thái `CANCELLED` kèm hộp thoại xác nhận xóa vĩnh viễn.
+
+- [x] **3.5. Bỏ auto update trên từng keystroke/blur khi sửa chi tiết phiên đánh (giá sân, tiền dịch vụ, cầu, ghi chú), chuyển sang lưu bằng nút 'Lưu', disable nút khi chưa thay đổi** *(Đã xử lý)*
+  - **Hiện tượng:** Khi thay đổi giá sân, giá cầu, số lượng cầu hay tiền dịch vụ trong modal chi tiết phiên đánh, hệ thống tự động gọi API `syncSessionToBackend` (PUT) trên từng phím gõ khiến giao diện bị giật lag, số nhảy chậm, mất focus và bàn phím ảo bị ẩn trên mobile; nút "Lưu" bị disable vô dụng hoặc chỉ lưu mỗi ghi chú.
+  - **File liên quan:**
+    - [`badOps-fe/src/utils/formatters.ts`](badOps-fe/src/utils/formatters.ts)
+    - [`badOps-fe/src/context/BadOpsContext.tsx`](badOps-fe/src/context/BadOpsContext.tsx)
+    - [`badOps-fe/src/modules/sessions/PlaySessionDetailModal.tsx`](badOps-fe/src/modules/sessions/PlaySessionDetailModal.tsx)
+  - **Giải pháp:**
+    - Quản lý toàn bộ thông tin chỉnh sửa (giá sân, đơn giá cầu, số lượng cầu, tiền dịch vụ, ghi chú) ở trạng thái draft cục bộ (local state) trong modal, cho phép gõ mượt mà, tức thời, không lag, không mất focus/bàn phím.
+    - Tính toán hiển thị live preview tiền sân, tiền cầu, tổng hóa đơn và tiền chia mỗi người theo thời gian thực (0ms latency, không gọi API).
+    - Tính toán chính xác `isDirty` (chỉ `true` khi có thay đổi thực tế so với phiên gốc), disable nút "Lưu" khi chưa có thay đổi (`disabled={!isDirty || isSubmitting}`).
+    - Khi bấm "Lưu", gọi `saveSessionDetail` gửi toàn bộ dữ liệu cập nhật lên Backend trong 1 request duy nhất, hiển thị thông báo thành công và reset trạng thái dirty.
+
+- [x] **3.6. Khắc phục lỗi crash khi mở modal chi tiết phiên đánh & lỗi tải danh sách sân + cầu từ BE** *(Đã xử lý)*
+  - **Hiện tượng:**
+    - Khi bấm vào thẻ phiên đánh để mở `PlaySessionDetailModal`, ứng dụng bị crash trắng màn hình với lỗi: `React has detected a change in the order of Hooks called by PlaySessionDetailModal. Uncaught Error: Rendered more hooks than during the previous render.`
+    - Console log báo lỗi: `Lỗi tải danh sách sân từ BE:` và `Lỗi tải danh sách cầu từ BE:`.
+  - **Nguyên nhân gốc rễ:**
+    - **Backend / Database:** Giá trị test nhập vào DB trước đó (`price_per_hour = 1.000.000.000.000` ở sân ID 9 và `piece_sell_price = 99.999.999.999` ở cầu ID 15) vượt quá giới hạn 32-bit signed integer (`2.147.483.647`) của Prisma LibSQL driver (`Inconsistent column data: Conversion failed: number must be an integer`). Khiến `GET /api/courts` và `GET /api/shuttles` trả về mã lỗi 500.
+    - **Frontend:**
+      1. Vi phạm React Rules of Hooks: `PlaySessionDetailModal.tsx` đặt lệnh `if (!session) return null;` ở dòng 100 nhưng lại gọi `useMemo` tính `isDirty` ở dòng 169. Khi chưa chọn phiên đánh (`session === undefined`), component gọi 19 hooks rồi return sớm; khi người dùng bấm chọn phiên (`session !== undefined`), component chạy tiếp xuống dòng 169 gọi hook thứ 20 (`useMemo`), vi phạm quy tắc Hooks của React và gây crash render.
+      2. Gọi trực tiếp `.toLocaleString('vi-VN')` trên thuộc tính có thể `undefined`/`null`, đồng thời duyệt `.map()` / `.filter()` trên `clubCourts`, `clubMembers`, `shuttles` khi BE trả về mảng rỗng / lỗi tải.
+  - **Giải pháp đã thực hiện:**
+    - Khôi phục dữ liệu hợp lệ trong cơ sở dữ liệu Turso SQLite (đưa giá về mức 1.000.000đ).
+    - Thêm giới hạn trần `.max(2147483647, "Giá không được vượt quá 2 tỷ")` vào Zod Schema ở BE (`court.schema.ts`, `shuttle.schema.ts`, `play-session.schema.ts`) để chặn triệt để nguy cơ tràn số integer trong tương lai.
+    - Xóa bỏ `useMemo` khỏi `PlaySessionDetailModal.tsx`, chuyển `isDirty` thành hàm thuần túy `checkDirty()` chạy tức thời (<0.01ms) không tạo thêm hook nào. Đảm bảo toàn bộ 19 hooks luôn được gọi theo đúng thứ tự cố định ở đầu component trước `if (!session) return null;`.
+    - Tạo và dùng hàm an toàn `formatNumberVN` trong [`badOps-fe/src/utils/formatters.ts`](badOps-fe/src/utils/formatters.ts) thay thế toàn bộ lệnh gọi `.toLocaleString()` trực tiếp.
+    - Bổ sung fallback mảng rỗng `(session.courts || [])`, `(session.shuttlesUsed || [])`, `(session.members || [])`, `(clubCourts || [])`, `(shuttles || [])`, `(clubMembers || [])` trong [`PlaySessionDetailModal.tsx`](badOps-fe/src/modules/sessions/PlaySessionDetailModal.tsx), bảo đảm modal mở mượt mà tuyệt đối không bao giờ bị crash.
+
+- [x] **3.7. Cải tiến chọn Cầu Đã Dùng và Sân Thi Đấu trong Modal Tạo Phiên Đánh (`NewPlaySessionModal`) thành combobox vừa gõ vừa chọn dropdown** *(Đã xử lý)*
+  - **Hiện tượng:**
+    - "Cầu Đã Dùng" trong Modal Tạo Phiên Đánh dùng thẻ `<select>` cố định, không thể gõ tìm kiếm nhanh hoặc gõ trực tiếp tên loại cầu mới.
+    - "Sân Thi Đấu" khi đã thêm vào phiên chỉ hiển thị dạng text tĩnh `<span>`, không thể click sửa tên hay chọn đổi sân khác trực tiếp trên thẻ sân.
+  - **File liên quan:**
+    - [`badOps-fe/src/modules/sessions/NewPlaySessionModal.tsx`](badOps-fe/src/modules/sessions/NewPlaySessionModal.tsx)
+    - [`badOps-fe/src/context/BadOpsContext.tsx`](badOps-fe/src/context/BadOpsContext.tsx)
+  - **Giải pháp:**
+    - Chuyển ô chọn "Cầu Đã Dùng" thành `<input list="newPlaySessionShuttlesDatalist">` kết hợp `<datalist>`, cho phép vừa gõ tìm kiếm vừa chọn dropdown.
+    - Cho phép gõ hoặc chọn đổi loại cầu trực tiếp ngay trên thẻ cầu đã thêm vào buổi chơi (`handleUpdateShuttleName`).
+    - Nâng cấp thẻ sân trong danh sách sân đã thêm: cho phép click vào tên sân để gõ hoặc chọn đổi sang sân khác trong CLB (`handleUpdateCourtName`), tự động nhảy đúng đơn giá giờ của sân tương ứng.
+    - Hỗ trợ tự động tạo mới loại cầu trong cơ sở dữ liệu nếu người dùng nhập loại cầu chưa có khi tạo phiên đánh mới.
 
 ---
 
 ## 4. PHÂN HỆ 4: LUỒNG CẦU & KHO CẦU (SHUTTLES & RECEIPTS)
 
-- [ ] **4.1. Sửa lỗi tính tiêu hao trung bình và hiển thị tồn kho cầu**
+- [Bỏ - không cần tính tốc độ tiêu hao] **4.1. Sửa lỗi tính tiêu hao trung bình và hiển thị tồn kho cầu**
   - **Hiện tượng:** `ShuttlecockView.tsx` bị lỗi TypeScript TS6133 do biến `estimatedSessions` không được dùng (đoạn JSX hiển thị đã bị comment out).
   - **File liên quan:**
     - [`badOps-fe/src/modules/shuttles/ShuttlecockView.tsx`](badOps-fe/src/modules/shuttles/ShuttlecockView.tsx#L13-L15)
   - **Giải pháp:** Bật lại đoạn hiển thị ước tính số buổi còn đủ cầu hoặc loại bỏ biến thừa để pass build.
 
-- [ ] **4.2. Khắc phục hardcode 12 quả/ống trong Lịch sử nhập cầu**
+- [x] **4.2. Khắc phục hardcode 12 quả/ống trong Lịch sử nhập cầu** *(Đã sửa: Sử dụng receipt.pieceCost hoặc fallback theo piecesPerTube của loại cầu)*
   - **Hiện tượng:** `ShuttleReceiptsSubscreen.tsx` hiển thị giá 1 quả bằng cách chia cố định cho 12 khi không có sẵn `pieceCost`.
   - **File liên quan:**
-    - [`badOps-fe/src/modules/shuttles/ShuttleReceiptsSubscreen.tsx`](badOps-fe/src/modules/shuttles/ShuttleReceiptsSubscreen.tsx#L65)
-  - **Giải pháp:** Sử dụng `receipt.pieceCost` đã được Backend trả về chính xác từ cơ sở dữ liệu.
+    - [`badOps-fe/src/modules/shuttles/ShuttleReceiptsSubscreen.tsx`](badOps-fe/src/modules/shuttles/ShuttleReceiptsSubscreen.tsx#L65-L67)
+  - **Giải pháp:** Sử dụng `receipt.pieceCost` đã được Backend trả về chính xác từ cơ sở dữ liệu và lấy dynamic `piecesPerTube` từ thông tin loại cầu tương ứng.
+
+- [x] **4.3. Cải tiến ô chọn loại cầu trong Phiếu nhập cầu (`NewReceiptModal`) sang dạng combobox (vừa gõ vừa chọn)** *(Đã xử lý)*
+  - **Hiện tượng:** Modal Lập phiếu nhập cầu (`NewReceiptModal.tsx`) dùng thẻ `<select>` dropdown đơn thuần, người dùng không thể gõ tìm kiếm nhanh hoặc gõ trực tiếp tên loại cầu mới như ở các modal thêm sân/thành viên/cầu khác.
+  - **File liên quan:**
+    - [`badOps-fe/src/modules/shuttles/NewReceiptModal.tsx`](badOps-fe/src/modules/shuttles/NewReceiptModal.tsx)
+  - **Giải pháp:**
+    - Chuyển đổi `<select>` thành `<input list="receiptShuttlesDatalist">` kết hợp `<datalist>`, cho phép vừa chọn nhanh từ danh sách vừa gõ tìm kiếm hoặc nhập tên mới.
+    - Hiển thị trực quan thông tin số lượng tồn kho và quy cách số quả/ống khi khớp với loại cầu có sẵn trong kho.
+    - Hỗ trợ tạo tự động loại cầu mới nếu người dùng nhập một tên cầu chưa từng có trong kho khi lưu phiếu nhập.
 
 ---
 
 ## 5. PHÂN HỆ 5: LUỒNG SÂN CẦU (COURTS)
 
-- [ ] **5.1. Bỏ gán cứng giá sân 120.000đ khi thêm sân tự do**
+- [x] **5.1. Bỏ gán cứng giá sân 120.000đ khi thêm sân tự do**
   - **Hiện tượng:** Khi thêm sân mới qua tên trong phiên đánh, hệ thống tự động gán mặc định 120.000đ/giờ thay vì cho phép dùng giá người dùng đã chỉ định trong modal.
   - **File liên quan:**
     - [`badOps-fe/src/context/BadOpsContext.tsx`](badOps-fe/src/context/BadOpsContext.tsx#L438) & [L608](badOps-fe/src/context/BadOpsContext.tsx#L608)

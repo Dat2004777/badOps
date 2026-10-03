@@ -3,12 +3,13 @@ import { ReceiptText, Calculator, Check, Loader2 } from 'lucide-react';
 import { Dialog, DialogHeader, DialogContent, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { useBadOps } from '@/context/BadOpsContext';
+import { shuttleApi } from '@/services/shuttleApi';
 import { cleanNumber, formatVND } from '@/utils/formatters';
 
 export const NewReceiptModal: React.FC = () => {
-  const { isNewReceiptModalOpen, closeNewReceiptModal, shuttles, createReceipt } = useBadOps();
+  const { isNewReceiptModalOpen, closeNewReceiptModal, shuttles, createReceipt, refreshShuttles } = useBadOps();
 
-  const [shuttleId, setShuttleId] = useState<number>(() => shuttles[0]?.id || 0);
+  const [shuttleName, setShuttleName] = useState(() => shuttles[0]?.shuttleName || '');
   const [tubeQtyStr, setTubeQtyStr] = useState('');
   const [totalAmountStr, setTotalAmountStr] = useState('');
   const [importDate, setImportDate] = useState(() => new Date().toISOString().split('T')[0]);
@@ -16,9 +17,12 @@ export const NewReceiptModal: React.FC = () => {
 
   useEffect(() => {
     if (isNewReceiptModalOpen) {
-      if (shuttles.length > 0 && (!shuttleId || !shuttles.some((s) => s.id === shuttleId))) {
-        setShuttleId(shuttles[0].id);
-      }
+      setShuttleName((prev) => {
+        if (prev && shuttles.some((s) => s.shuttleName.toLowerCase() === prev.toLowerCase())) {
+          return prev;
+        }
+        return shuttles[0]?.shuttleName || '';
+      });
       setTubeQtyStr('');
       setTotalAmountStr('');
       setImportDate(new Date().toISOString().split('T')[0]);
@@ -26,8 +30,10 @@ export const NewReceiptModal: React.FC = () => {
     }
   }, [isNewReceiptModalOpen, shuttles]);
 
-  const selectedShuttle = shuttles.find((s) => s.id === shuttleId) || shuttles[0];
-  const piecesPerTube = selectedShuttle?.piecesPerTube || 12;
+  const matchedShuttle = shuttles.find(
+    (s) => s.shuttleName.toLowerCase().trim() === shuttleName.toLowerCase().trim()
+  );
+  const piecesPerTube = matchedShuttle?.piecesPerTube || 12;
 
   const tubeQtyNum = cleanNumber(tubeQtyStr);
   const totalAmountNum = cleanNumber(totalAmountStr);
@@ -40,11 +46,19 @@ export const NewReceiptModal: React.FC = () => {
   };
 
   const handleSave = async () => {
-    if (!shuttleId || !tubeQtyNum || !totalAmountNum || isSubmitting) return;
+    const trimmedName = shuttleName.trim();
+    if (!trimmedName || !tubeQtyNum || !totalAmountNum || isSubmitting) return;
     setIsSubmitting(true);
     try {
+      let finalShuttleId = matchedShuttle?.id;
+      if (!finalShuttleId) {
+        const newShuttle = await shuttleApi.create(trimmedName, pieceCost || 25000);
+        await refreshShuttles();
+        finalShuttleId = newShuttle.id;
+      }
+
       await createReceipt({
-        shuttleId,
+        shuttleId: finalShuttleId,
         tubeQuantity: tubeQtyNum,
         totalAmount: totalAmountNum,
         importDate,
@@ -75,26 +89,38 @@ export const NewReceiptModal: React.FC = () => {
       <DialogContent>
         <div className="space-y-3">
           <div>
-            <label className="block font-bold text-slate-700 mb-1.5">
+            <label className="block font-bold text-slate-700 mb-1.5 text-xs">
               Loại cầu nhập <span className="text-rose-500">*</span>
             </label>
-            {shuttles.length === 0 ? (
-              <p className="text-xs text-rose-500 font-semibold bg-rose-50 p-2.5 rounded-xl border border-rose-200">
-                Chưa có loại cầu nào. Vui lòng thêm loại cầu trước khi lập phiếu nhập!
-              </p>
-            ) : (
-              <select
-                value={shuttleId}
-                onChange={(e) => setShuttleId(Number(e.target.value))}
+            <div className="relative">
+              <input
+                type="text"
+                list="receiptShuttlesDatalist"
+                value={shuttleName}
+                onChange={(e) => setShuttleName(e.target.value)}
                 disabled={isSubmitting}
+                placeholder="Gõ hoặc chọn loại cầu..."
                 className="w-full bg-slate-50 border border-slate-200 text-slate-800 rounded-xl px-3 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-brand-500 transition"
-              >
+              />
+              <datalist id="receiptShuttlesDatalist">
                 {shuttles.map((s) => (
-                  <option key={s.id} value={s.id}>
+                  <option key={s.id} value={s.shuttleName}>
                     {s.shuttleName} (Hiện có: {s.remainingQuantity} quả)
                   </option>
                 ))}
-              </select>
+              </datalist>
+            </div>
+            {matchedShuttle && (
+              <p className="text-[11px] text-slate-500 font-medium mt-1 ml-1 flex items-center gap-1">
+                <span>Hiện có trong kho:</span>
+                <span className="font-bold text-brand-700">{matchedShuttle.remainingQuantity} quả</span>
+                <span className="text-slate-400">({matchedShuttle.piecesPerTube || 12} quả/ống)</span>
+              </p>
+            )}
+            {!matchedShuttle && shuttleName.trim() && (
+              <p className="text-[11px] text-amber-600 font-medium mt-1 ml-1">
+                Loại cầu mới sẽ được tạo tự động khi lưu phiếu nhập
+              </p>
             )}
           </div>
 
@@ -139,7 +165,7 @@ export const NewReceiptModal: React.FC = () => {
             <div className="flex justify-between items-center text-xs">
               <span className="text-[11px] font-medium text-emerald-800 flex items-center gap-1">
                 <Calculator className="w-3.5 h-3.5" />
-                Đơn giá 1 ống ({tubeQtyNum || 0} ống):
+                Đơn giá 1 ống:
               </span>
               <span className="font-extrabold text-emerald-700">
                 {tubePrice > 0 ? `${formatVND(tubePrice)}/ống` : '0đ/ống'}
@@ -147,7 +173,7 @@ export const NewReceiptModal: React.FC = () => {
             </div>
             <div className="flex justify-between items-center text-xs border-t border-emerald-200/50 pt-1.5">
               <span className="text-[11px] font-medium text-emerald-800">
-                Giá vốn 1 quả ({piecesPerTube} quả/ống):
+                Giá vốn 1 quả:
               </span>
               <span className="font-extrabold text-emerald-700">
                 {pieceCost > 0 ? `${formatVND(pieceCost)}/quả` : '0đ/quả'}
@@ -173,9 +199,9 @@ export const NewReceiptModal: React.FC = () => {
       <DialogFooter>
         <Button
           onClick={handleSave}
-          disabled={!tubeQtyNum || !totalAmountNum || isSubmitting || shuttles.length === 0}
+          disabled={!shuttleName.trim() || !tubeQtyNum || !totalAmountNum || isSubmitting}
           className={`w-full py-2.5 text-xs flex items-center justify-center gap-1.5 ${
-            tubeQtyNum && totalAmountNum && !isSubmitting && shuttles.length > 0
+            shuttleName.trim() && tubeQtyNum && totalAmountNum && !isSubmitting
               ? 'bg-brand-600 hover:bg-brand-700 text-white shadow-md shadow-brand-500/30'
               : 'bg-slate-200 text-slate-400 cursor-not-allowed'
           }`}
