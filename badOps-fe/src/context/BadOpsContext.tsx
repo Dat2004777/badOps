@@ -17,6 +17,15 @@ import { courtApi } from '@/services/courtApi';
 import { shuttleApi } from '@/services/shuttleApi';
 import { shuttleReceiptApi } from '@/services/shuttleReceiptApi';
 import { playSessionApi, UpdatePlaySessionPayload } from '@/services/playSessionApi';
+import { calculateDurationHours } from '@/utils/formatters';
+
+export interface SessionDetailSavePayload {
+  note?: string;
+  totalServiceFee?: number;
+  courtRates?: number[];
+  shuttleUpdates?: { quantity: number; pricePerPiece: number }[];
+  memberNotes?: Record<number, string>;
+}
 
 interface ToastState {
   message: string | null;
@@ -105,7 +114,7 @@ interface BadOpsContextType {
   transitionSessionStatus: (sessionId: number) => void;
   cancelSession: (sessionId: number) => void;
   deleteSession: (sessionId: number) => Promise<void>;
-  saveSessionDetail: (sessionId: number, note: string, serviceFee: number) => Promise<void>;
+  saveSessionDetail: (sessionId: number, payload: SessionDetailSavePayload) => Promise<boolean>;
   refreshSessions: () => Promise<void>;
   isLoadingSessions: boolean;
 
@@ -146,20 +155,6 @@ interface BadOpsContextType {
 }
 
 const BadOpsContext = createContext<BadOpsContextType | undefined>(undefined);
-
-function calculateDurationHours(startIso: string, endIso: string): number {
-  try {
-    const s = new Date(startIso);
-    const e = new Date(endIso);
-    const sHours = s.getHours() + s.getMinutes() / 60;
-    const eHours = e.getHours() + e.getMinutes() / 60;
-    let dur = eHours - sHours;
-    if (dur <= 0) dur = 2;
-    return dur;
-  } catch {
-    return 2;
-  }
-}
 
 function recalculateSession(session: PlaySession): PlaySession {
   const dur = calculateDurationHours(session.startTime, session.endTime);
@@ -517,12 +512,26 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
 
       // 3. Resolve Shuttles
-      const shuttlesPayload = (data.shuttlesUsed || [])
-        .filter((s) => s.quantity > 0)
-        .map((s) => ({
-          shuttleId: s.shuttleId,
+      const shuttlesPayload: Array<{ shuttleId: number; quantity: number }> = [];
+      for (const s of (data.shuttlesUsed || [])) {
+        if (s.quantity <= 0) continue;
+        let sId = s.shuttleId;
+        if (sId <= 0 && s.shuttleName) {
+          const sName = s.shuttleName.trim();
+          let matched = shuttles.find(
+            (existing) => existing.shuttleName.toLowerCase() === sName.toLowerCase()
+          );
+          if (!matched) {
+            matched = await shuttleApi.create(sName, s.pricePerPiece || 25000);
+            setShuttles((prev) => [...prev, matched!]);
+          }
+          sId = matched.id;
+        }
+        shuttlesPayload.push({
+          shuttleId: sId,
           quantity: s.quantity,
-        }));
+        });
+      }
 
       // 4. Time range validation
       const startDateTime = new Date(`${data.date}T${data.startTime}:00`);
@@ -578,17 +587,66 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     );
   };
 
-  const saveSessionDetail = async (sessionId: number, noteVal: string, serviceFee: number) => {
+  const saveSessionDetail = async (
+    sessionId: number,
+    payload: SessionDetailSavePayload
+  ): Promise<boolean> => {
     const current = sessions.find((s) => s.id === sessionId);
-    if (!current) return;
+    if (!current) return false;
+    const dur = calculateDurationHours(current.startTime, current.endTime);
+
+    const updatedCourts = current.courts.map((c, idx) => {
+      const rate =
+        payload.courtRates && payload.courtRates[idx] !== undefined
+          ? payload.courtRates[idx]
+          : c.pricePerHour;
+      return {
+        ...c,
+        pricePerHour: rate,
+        totalCourtFee: Math.round(dur * rate),
+      };
+    });
+
+    const updatedShuttles = current.shuttlesUsed.map((s, idx) => {
+      const u = payload.shuttleUpdates && payload.shuttleUpdates[idx];
+      const qty = u && u.quantity !== undefined ? u.quantity : s.quantity;
+      const price = u && u.pricePerPiece !== undefined ? u.pricePerPiece : s.pricePerPiece;
+      return {
+        ...s,
+        quantity: qty,
+        pricePerPiece: price,
+        totalPrice: qty * price,
+      };
+    });
+
+    const updatedMembers = current.members.map((m, idx) => {
+      const noteVal =
+        payload.memberNotes && payload.memberNotes[idx] !== undefined
+          ? payload.memberNotes[idx]
+          : m.note;
+      return {
+        ...m,
+        note: noteVal,
+      };
+    });
+
     const updated = recalculateSession({
       ...current,
-      note: noteVal,
-      totalServiceFee: serviceFee,
+      note: payload.note !== undefined ? payload.note : current.note,
+      totalServiceFee:
+        payload.totalServiceFee !== undefined ? payload.totalServiceFee : current.totalServiceFee,
+      courts: updatedCourts,
+      shuttlesUsed: updatedShuttles,
+      members: updatedMembers,
     });
+
     setSessions((prev) => prev.map((s) => (s.id === sessionId ? updated : s)));
     const res = await syncSessionToBackend(updated);
-    if (res) showToast('Đã lưu thông tin phiên đánh!');
+    if (res) {
+      showToast('Đã lưu thông tin phiên đánh!');
+      return true;
+    }
+    return false;
   };
 
   const updateSessionCourtRate = async (sessionId: number, courtIndex: number, rate: number) => {

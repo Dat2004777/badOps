@@ -22,7 +22,9 @@ import {
   formatDateDisplay,
   formatTimeRange,
   formatVND,
+  formatNumberVN,
   getStatusMeta,
+  calculateDurationHours,
 } from '@/utils/formatters';
 
 export const PlaySessionDetailModal: React.FC = () => {
@@ -33,18 +35,12 @@ export const PlaySessionDetailModal: React.FC = () => {
     courts: clubCourts,
     members: clubMembers,
     shuttles,
-    updateSessionCourtRate,
     addCourtToSession,
     removeCourtFromSession,
-    updateSessionServiceFee,
     addShuttleToSession,
-    updateShuttleUnitPrice,
-    changeShuttleQuantity,
-    setShuttleQuantityDirect,
     removeShuttleFromSession,
     addMemberToSession,
     toggleMemberPaidStatus,
-    updateMemberNoteInSession,
     removeMemberFromSession,
     transitionSessionStatus,
     cancelSession,
@@ -55,10 +51,14 @@ export const PlaySessionDetailModal: React.FC = () => {
   const session = sessions.find((s) => s.id === selectedSessionId);
   const isOpen = selectedSessionId !== null && !!session;
 
-  // Local state for dirty checking & inputs
+  // Local draft state for editing session detail without auto-syncing on every keystroke
   const [note, setNote] = useState('');
   const [serviceFeeStr, setServiceFeeStr] = useState('0');
-  const [isDirty, setIsDirty] = useState(false);
+  const [courtRates, setCourtRates] = useState<string[]>([]);
+  const [shuttlePrices, setShuttlePrices] = useState<string[]>([]);
+  const [shuttleQuantities, setShuttleQuantities] = useState<number[]>([]);
+  const [memberNotes, setMemberNotes] = useState<Record<number, string>>({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Inline forms
   const [isAddCourtOpen, setIsAddCourtOpen] = useState(false);
@@ -77,49 +77,287 @@ export const PlaySessionDetailModal: React.FC = () => {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   useEffect(() => {
-    if (session) {
+    if (session && isOpen) {
       setNote(session.note || '');
-      setServiceFeeStr(session.totalServiceFee ? session.totalServiceFee.toLocaleString('vi-VN') : '0');
-      setIsDirty(false);
+      setServiceFeeStr(formatNumberVN(session.totalServiceFee));
+      setCourtRates((session.courts || []).map((c) => formatNumberVN(c?.pricePerHour)));
+      setShuttlePrices((session.shuttlesUsed || []).map((s) => formatNumberVN(s?.pricePerPiece)));
+      setShuttleQuantities((session.shuttlesUsed || []).map((s) => s?.quantity ?? 1));
+      const notesMap: Record<number, string> = {};
+      (session.members || []).forEach((m, idx) => {
+        notesMap[idx] = m?.note || '';
+      });
+      setMemberNotes(notesMap);
       setIsAddCourtOpen(false);
       setIsAddShuttleOpen(false);
       setIsAddMemberOpen(false);
       setShowCancelConfirm(false);
       setShowDeleteConfirm(false);
+      setIsSubmitting(false);
     }
-  }, [session]);
+  }, [session?.id, isOpen]);
 
   if (!session) return null;
 
   const isReadOnly = session.status === 'COMPLETED' || session.status === 'CANCELLED';
-  const courtsDisplay = session.courts.map((c) => c.courtName).join(', ') || 'sân';
-  const dateStr = formatDateDisplay(session.startTime);
-  const timeRange = formatTimeRange(session.startTime, session.endTime);
-  const statusMeta = getStatusMeta(session.status);
+  const courtsDisplay = (session?.courts || []).map((c) => c?.courtName).filter(Boolean).join(', ') || 'sân';
+  const dateStr = session ? formatDateDisplay(session.startTime) : '';
+  const timeRange = session ? formatTimeRange(session.startTime, session.endTime) : '';
+  const statusMeta = session ? getStatusMeta(session.status) : getStatusMeta('UPCOMING');
 
-  const totalShuttlesCount = session.shuttlesUsed.reduce((sum, item) => sum + item.quantity, 0);
-  const totalMembersCount = session.members.length;
-  const paidMembersCount = session.members.filter((m) => m.isPaid).length;
+  // Getters for draft values with fallback to session
+  const getCourtRateStr = (idx: number) => {
+    if (courtRates[idx] !== undefined) return courtRates[idx];
+    return formatNumberVN(session?.courts?.[idx]?.pricePerHour);
+  };
+
+  const getShuttlePriceStr = (idx: number) => {
+    if (shuttlePrices[idx] !== undefined) return shuttlePrices[idx];
+    return formatNumberVN(session?.shuttlesUsed?.[idx]?.pricePerPiece);
+  };
+
+  const getShuttleQty = (idx: number) => {
+    if (shuttleQuantities[idx] !== undefined) return shuttleQuantities[idx];
+    return session?.shuttlesUsed?.[idx]?.quantity ?? 1;
+  };
+
+  const getMemberNote = (idx: number) => {
+    if (memberNotes[idx] !== undefined) return memberNotes[idx];
+    return session?.members?.[idx]?.note ?? '';
+  };
+
+  // Duration
+  const dur = session ? calculateDurationHours(session.startTime, session.endTime) : 0;
+
+  // Live computed draft values for responsive UI
+  const computedCourts = (session?.courts || []).map((c, idx) => {
+    const rate = cleanNumber(getCourtRateStr(idx));
+    return {
+      ...c,
+      pricePerHour: rate,
+      totalCourtFee: Math.round(dur * rate),
+    };
+  });
+  const computedTotalCourtFee = computedCourts.reduce((sum, c) => sum + (c.totalCourtFee || 0), 0);
+
+  const computedShuttles = (session?.shuttlesUsed || []).map((s, idx) => {
+    const qty = getShuttleQty(idx);
+    const price = cleanNumber(getShuttlePriceStr(idx));
+    return {
+      ...s,
+      quantity: qty,
+      pricePerPiece: price,
+      totalPrice: qty * price,
+    };
+  });
+  const computedTotalShuttlecockFee = computedShuttles.reduce((sum, s) => sum + (s.totalPrice || 0), 0);
+  const totalShuttlesCount = computedShuttles.reduce((sum, s) => sum + (s.quantity || 0), 0);
+
+  const computedTotalServiceFee = cleanNumber(serviceFeeStr);
+  const computedGrandTotal = computedTotalCourtFee + computedTotalShuttlecockFee + computedTotalServiceFee;
+  const totalMembersCount = (session?.members || []).length;
+  const paidMembersCount = (session?.members || []).filter((m) => m?.isPaid).length;
+  const computedAmountPerMember =
+    totalMembersCount > 0 ? Math.round(computedGrandTotal / totalMembersCount) : 0;
 
   const isToday = dateStr === 'Hôm nay';
   const dateBadgeClass = isToday
     ? 'bg-amber-100 text-amber-900 border-amber-200/70'
     : 'bg-slate-100 text-slate-700 border-slate-200';
 
+  // Dirty check: Only enable Save button when there are actual changes
+  const checkDirty = (): boolean => {
+    if (!session) return false;
+
+    // 1. Note changed?
+    if (note.trim() !== (session.note || '').trim()) return true;
+
+    // 2. Service fee changed?
+    if (cleanNumber(serviceFeeStr) !== (session.totalServiceFee || 0)) return true;
+
+    // 3. Court rates changed?
+    const courts = session.courts || [];
+    const courtsChanged = courts.some((c, idx) => {
+      const currentRate = cleanNumber(getCourtRateStr(idx));
+      return currentRate !== (c?.pricePerHour ?? 0);
+    });
+    if (courtsChanged) return true;
+
+    // 4. Shuttle prices or quantities changed?
+    const shuttles = session.shuttlesUsed || [];
+    const shuttlesChanged = shuttles.some((s, idx) => {
+      const currentQty = getShuttleQty(idx);
+      const currentPrice = cleanNumber(getShuttlePriceStr(idx));
+      return currentQty !== (s?.quantity ?? 1) || currentPrice !== (s?.pricePerPiece ?? 0);
+    });
+    if (shuttlesChanged) return true;
+
+    // 5. Member notes changed?
+    const members = session.members || [];
+    const membersChanged = members.some((m, idx) => {
+      const currentNote = getMemberNote(idx);
+      return currentNote.trim() !== (m?.note || '').trim();
+    });
+    if (membersChanged) return true;
+
+    return false;
+  };
+
+  const isDirty = checkDirty();
+
+  // Handlers for local edits
   const handleNoteChange = (val: string) => {
     setNote(val);
-    setIsDirty(true);
   };
 
   const handleServiceFeeChange = (val: string) => {
     const raw = val.replace(/[^\d]/g, '');
-    setServiceFeeStr(raw ? parseInt(raw, 10).toLocaleString('vi-VN') : '0');
-    setIsDirty(true);
+    setServiceFeeStr(raw ? parseInt(raw, 10).toLocaleString('vi-VN') : '');
+  };
+
+  const handleServiceFeeBlur = () => {
+    if (!serviceFeeStr) {
+      setServiceFeeStr('0');
+    }
+  };
+
+  const handleCourtRateChange = (courtIdx: number, val: string) => {
+    const raw = val.replace(/[^\d]/g, '');
+    const formatted = raw ? parseInt(raw, 10).toLocaleString('vi-VN') : '';
+    setCourtRates((prev) => {
+      const next = [...prev];
+      const courts = session.courts || [];
+      for (let i = 0; i < courtIdx; i++) {
+        if (next[i] === undefined) {
+          next[i] = formatNumberVN(courts[i]?.pricePerHour);
+        }
+      }
+      next[courtIdx] = formatted;
+      return next;
+    });
+  };
+
+  const handleCourtRateBlur = (courtIdx: number) => {
+    if (!courtRates[courtIdx]) {
+      setCourtRates((prev) => {
+        const next = [...prev];
+        next[courtIdx] = '0';
+        return next;
+      });
+    }
+  };
+
+  const handleShuttlePriceChange = (shuttleIdx: number, val: string) => {
+    const raw = val.replace(/[^\d]/g, '');
+    const formatted = raw ? parseInt(raw, 10).toLocaleString('vi-VN') : '';
+    setShuttlePrices((prev) => {
+      const next = [...prev];
+      const shuttlesUsed = session.shuttlesUsed || [];
+      for (let i = 0; i < shuttleIdx; i++) {
+        if (next[i] === undefined) {
+          next[i] = formatNumberVN(shuttlesUsed[i]?.pricePerPiece);
+        }
+      }
+      next[shuttleIdx] = formatted;
+      return next;
+    });
+  };
+
+  const handleShuttlePriceBlur = (shuttleIdx: number) => {
+    if (!shuttlePrices[shuttleIdx]) {
+      setShuttlePrices((prev) => {
+        const next = [...prev];
+        next[shuttleIdx] = '0';
+        return next;
+      });
+    }
+  };
+
+  const handleShuttleQtyChange = (shuttleIdx: number, val: string) => {
+    const raw = cleanNumber(val);
+    setShuttleQuantities((prev) => {
+      const next = [...prev];
+      for (let i = 0; i < shuttleIdx; i++) {
+        if (next[i] === undefined) {
+          next[i] = session.shuttlesUsed[i]?.quantity ?? 1;
+        }
+      }
+      next[shuttleIdx] = raw;
+      return next;
+    });
+  };
+
+  const handleShuttleQtyBlur = (shuttleIdx: number) => {
+    if (!shuttleQuantities[shuttleIdx] || shuttleQuantities[shuttleIdx] <= 0) {
+      setShuttleQuantities((prev) => {
+        const next = [...prev];
+        next[shuttleIdx] = 1;
+        return next;
+      });
+    }
+  };
+
+  const handleShuttleQtyDelta = (shuttleIdx: number, delta: number) => {
+    setShuttleQuantities((prev) => {
+      const next = [...prev];
+      for (let i = 0; i < shuttleIdx; i++) {
+        if (next[i] === undefined) {
+          next[i] = session.shuttlesUsed[i]?.quantity ?? 1;
+        }
+      }
+      const current =
+        next[shuttleIdx] !== undefined ? next[shuttleIdx] : (session.shuttlesUsed[shuttleIdx]?.quantity ?? 1);
+      next[shuttleIdx] = Math.max(1, current + delta);
+      return next;
+    });
+  };
+
+  const handleMemberNoteChange = (memberIdx: number, val: string) => {
+    setMemberNotes((prev) => ({
+      ...prev,
+      [memberIdx]: val,
+    }));
+  };
+
+  const handleRemoveCourt = async (courtIdx: number) => {
+    await removeCourtFromSession(session.id, courtIdx);
+    setCourtRates((prev) => prev.filter((_, idx) => idx !== courtIdx));
+  };
+
+  const handleRemoveShuttle = async (shuttleIdx: number) => {
+    await removeShuttleFromSession(session.id, shuttleIdx);
+    setShuttlePrices((prev) => prev.filter((_, idx) => idx !== shuttleIdx));
+    setShuttleQuantities((prev) => prev.filter((_, idx) => idx !== shuttleIdx));
   };
 
   const handleSaveDetail = async () => {
-    await saveSessionDetail(session.id, note.trim(), cleanNumber(serviceFeeStr));
-    setIsDirty(false);
+    if (!isDirty || isSubmitting || !session) return;
+    setIsSubmitting(true);
+    try {
+      const courtRatesNum = (session.courts || []).map((_, idx) => cleanNumber(getCourtRateStr(idx)));
+      const shuttleUpdatesList = (session.shuttlesUsed || []).map((_, idx) => ({
+        quantity: getShuttleQty(idx),
+        pricePerPiece: cleanNumber(getShuttlePriceStr(idx)),
+      }));
+
+      const success = await saveSessionDetail(session.id, {
+        note: note.trim(),
+        totalServiceFee: cleanNumber(serviceFeeStr),
+        courtRates: courtRatesNum,
+        shuttleUpdates: shuttleUpdatesList,
+        memberNotes,
+      });
+
+      if (success) {
+        setCourtRates(courtRatesNum.map((r) => formatNumberVN(r)));
+        setShuttlePrices(shuttleUpdatesList.map((s) => formatNumberVN(s.pricePerPiece)));
+        setShuttleQuantities(shuttleUpdatesList.map((s) => s.quantity));
+      }
+    } catch (err: any) {
+      console.error('Lỗi lưu chi tiết phiên đánh:', err);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleConfirmAddCourt = () => {
@@ -146,12 +384,12 @@ export const PlaySessionDetailModal: React.FC = () => {
     setIsAddMemberOpen(false);
   };
 
-  const availableCourtsToAdd = clubCourts.filter(
-    (c) => !session.courts.some((sc) => sc.courtId === c.id)
+  const availableCourtsToAdd = (clubCourts || []).filter(
+    (c) => !(session?.courts || []).some((sc) => sc?.courtId === c?.id)
   );
 
-  const availableMembersToAdd = clubMembers.filter(
-    (cm) => !session.members.some((sm) => sm.fullName.toLowerCase() === cm.fullName.toLowerCase())
+  const availableMembersToAdd = (clubMembers || []).filter(
+    (cm) => !(session?.members || []).some((sm) => sm?.fullName?.toLowerCase() === cm?.fullName?.toLowerCase())
   );
 
   return (
@@ -178,11 +416,6 @@ export const PlaySessionDetailModal: React.FC = () => {
             <span className="flex items-center gap-1 font-semibold text-slate-700">
               <Clock className="w-3.5 h-3.5 text-brand-600" />
               {timeRange}
-            </span>
-            <span className="text-slate-300">•</span>
-            <span className="flex items-center gap-1 font-medium text-slate-600">
-              <Users className="w-3.5 h-3.5 text-slate-400" />
-              {totalMembersCount} người
             </span>
           </div>
 
@@ -212,7 +445,7 @@ export const PlaySessionDetailModal: React.FC = () => {
 
               <div className="flex items-center gap-1.5">
                 <span className="text-xs text-slate-500 font-medium">
-                  {session.courts.length} sân
+                  {(session.courts || []).length} sân
                 </span>
                 {!isReadOnly && (
                   <button
@@ -272,7 +505,7 @@ export const PlaySessionDetailModal: React.FC = () => {
 
             {/* List of Courts in this session */}
             <div className="space-y-1.5 bg-slate-50 p-2 rounded-xl border border-slate-100 max-h-36 overflow-y-auto">
-              {session.courts.map((c, courtIdx) => (
+              {(session.courts || []).map((c, courtIdx) => (
                 <div
                   key={c.id || courtIdx}
                   className="flex justify-between items-center bg-white p-2 rounded-xl border border-slate-200/80 gap-2"
@@ -282,7 +515,7 @@ export const PlaySessionDetailModal: React.FC = () => {
                       {c.courtName}
                     </span>
                     <span className="text-[10px] text-slate-400 font-medium">
-                      Tổng tiền: {formatVND(c.totalCourtFee)}
+                      Tổng tiền: {formatVND(computedCourts[courtIdx]?.totalCourtFee ?? c.totalCourtFee)}
                     </span>
                   </div>
 
@@ -296,12 +529,10 @@ export const PlaySessionDetailModal: React.FC = () => {
                         <input
                           type="text"
                           inputMode="numeric"
-                          value={c.pricePerHour.toLocaleString('vi-VN')}
+                          value={getCourtRateStr(courtIdx)}
                           onFocus={(e) => e.target.select()}
-                          onChange={(e) => {
-                            const raw = cleanNumber(e.target.value);
-                            updateSessionCourtRate(session.id, courtIdx, raw);
-                          }}
+                          onChange={(e) => handleCourtRateChange(courtIdx, e.target.value)}
+                          onBlur={() => handleCourtRateBlur(courtIdx)}
                           className="w-full bg-white text-slate-800 font-extrabold text-right pl-1.5 pr-7 py-0.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-brand-500 shadow-inner text-xs transition"
                         />
                         <span className="absolute right-1 text-[10px] font-bold text-slate-400 pointer-events-none select-none">
@@ -310,10 +541,10 @@ export const PlaySessionDetailModal: React.FC = () => {
                       </div>
                     )}
 
-                    {!isReadOnly && session.courts.length > 1 && (
+                    {!isReadOnly && (session.courts || []).length > 1 && (
                       <button
                         type="button"
-                        onClick={() => removeCourtFromSession(session.id, courtIdx)}
+                        onClick={() => handleRemoveCourt(courtIdx)}
                         className="w-6 h-6 rounded-md hover:bg-rose-50 text-slate-400 hover:text-rose-600 flex items-center justify-center transition"
                         title="Gỡ sân"
                       >
@@ -372,7 +603,7 @@ export const PlaySessionDetailModal: React.FC = () => {
                     className="w-full bg-white border border-slate-200 text-slate-800 rounded-lg p-1.5 text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-brand-500"
                   />
                   <datalist id="shuttleDatalist">
-                    {shuttles.map((s) => (
+                    {(shuttles || []).map((s) => (
                       <option key={s.id} value={s.shuttleName}>
                         {s.shuttleName} ({formatVND(s.pieceSellPrice)}/quả)
                       </option>
@@ -414,12 +645,12 @@ export const PlaySessionDetailModal: React.FC = () => {
 
           {/* List of Shuttles Used */}
           <div className="space-y-1.5 bg-slate-50 p-2 rounded-xl border border-slate-100 max-h-[128px] overflow-y-auto">
-            {session.shuttlesUsed.length === 0 ? (
+            {(session.shuttlesUsed || []).length === 0 ? (
               <div className="text-center py-2 text-slate-400 italic text-[11px]">
                 Chưa sử dụng quả cầu nào
               </div>
             ) : (
-              session.shuttlesUsed.map((item, idx) => (
+              (session.shuttlesUsed || []).map((item, idx) => (
                 <div
                   key={item.id || idx}
                   className="flex justify-between items-center p-1.5 bg-white rounded-lg border border-slate-200/80 gap-2"
@@ -437,7 +668,7 @@ export const PlaySessionDetailModal: React.FC = () => {
                         <div className="flex items-center border border-slate-200 rounded-md bg-slate-50">
                           <button
                             type="button"
-                            onClick={() => changeShuttleQuantity(session.id, idx, -1)}
+                            onClick={() => handleShuttleQtyDelta(idx, -1)}
                             className="w-5 h-5 flex items-center justify-center text-slate-500 hover:text-slate-800 font-bold active:scale-90"
                           >
                             -
@@ -445,16 +676,15 @@ export const PlaySessionDetailModal: React.FC = () => {
                           <input
                             type="text"
                             inputMode="numeric"
-                            value={item.quantity}
+                            value={getShuttleQty(idx)}
                             onFocus={(e) => e.target.select()}
-                            onChange={(e) =>
-                              setShuttleQuantityDirect(session.id, idx, cleanNumber(e.target.value))
-                            }
+                            onChange={(e) => handleShuttleQtyChange(idx, e.target.value)}
+                            onBlur={() => handleShuttleQtyBlur(idx)}
                             className="w-8 min-w-[32px] text-center font-bold text-xs bg-transparent border-x border-slate-200 focus:outline-none"
                           />
                           <button
                             type="button"
-                            onClick={() => changeShuttleQuantity(session.id, idx, 1)}
+                            onClick={() => handleShuttleQtyDelta(idx, 1)}
                             className="w-5 h-5 flex items-center justify-center text-slate-500 hover:text-slate-800 font-bold active:scale-90"
                           >
                             +
@@ -471,12 +701,10 @@ export const PlaySessionDetailModal: React.FC = () => {
                           <input
                             type="text"
                             inputMode="numeric"
-                            value={item.pricePerPiece.toLocaleString('vi-VN')}
+                            value={getShuttlePriceStr(idx)}
                             onFocus={(e) => e.target.select()}
-                            onChange={(e) => {
-                              const raw = cleanNumber(e.target.value);
-                              updateShuttleUnitPrice(session.id, idx, raw);
-                            }}
+                            onChange={(e) => handleShuttlePriceChange(idx, e.target.value)}
+                            onBlur={() => handleShuttlePriceBlur(idx)}
                             className="w-full bg-white text-slate-800 font-extrabold text-right pl-1.5 pr-7 py-0.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-brand-500 shadow-inner text-xs transition"
                           />
                           <span className="absolute right-1 text-[10px] font-bold text-slate-400 pointer-events-none select-none">
@@ -489,12 +717,12 @@ export const PlaySessionDetailModal: React.FC = () => {
 
                   <div className="flex items-center gap-2 shrink-0">
                     <span className="font-extrabold text-xs text-brand-700">
-                      {formatVND(item.totalPrice)}
+                      {formatVND(computedShuttles[idx]?.totalPrice ?? item.totalPrice)}
                     </span>
                     {!isReadOnly && (
                       <button
                         type="button"
-                        onClick={() => removeShuttleFromSession(session.id, idx)}
+                        onClick={() => handleRemoveShuttle(idx)}
                         className="w-6 h-6 rounded-md hover:bg-rose-50 text-slate-400 hover:text-rose-600 flex items-center justify-center transition"
                         title="Xóa loại cầu"
                       >
@@ -597,12 +825,12 @@ export const PlaySessionDetailModal: React.FC = () => {
 
           {/* List of Members */}
           <div className="space-y-1.5 bg-slate-50 p-2 rounded-xl border border-slate-100 max-h-[220px] overflow-y-auto">
-            {session.members.length === 0 ? (
+            {(session.members || []).length === 0 ? (
               <div className="text-center py-2 text-slate-400 italic text-[11px]">
                 Chưa có thành viên nào trong phiên này
               </div>
             ) : (
-              session.members.map((member, idx) => (
+              (session.members || []).map((member, idx) => (
                 <div
                   key={member.id || idx}
                   className="flex justify-between items-center bg-white p-2 rounded-xl border border-slate-200/80 gap-2"
@@ -620,9 +848,9 @@ export const PlaySessionDetailModal: React.FC = () => {
                         <div className="relative flex items-center w-full max-w-[200px]">
                           <input
                             type="text"
-                            defaultValue={member.note || ''}
+                            value={getMemberNote(idx)}
                             placeholder="Ghi chú"
-                            onBlur={(e) => updateMemberNoteInSession(session.id, idx, e.target.value)}
+                            onChange={(e) => handleMemberNoteChange(idx, e.target.value)}
                             className="w-full bg-slate-50 hover:bg-white focus:bg-white text-slate-700 text-[10px] font-medium pl-1.5 pr-2 py-0.5 rounded border border-slate-200 focus:outline-none focus:ring-1 focus:ring-brand-500 placeholder:italic transition"
                           />
                         </div>
@@ -632,7 +860,7 @@ export const PlaySessionDetailModal: React.FC = () => {
 
                   <div className="flex items-center gap-2 shrink-0">
                     <span className="font-extrabold text-xs text-brand-700">
-                      {formatVND(member.amount)}
+                      {formatVND(computedAmountPerMember)}
                     </span>
                     {isReadOnly ? (
                       <span
@@ -683,22 +911,22 @@ export const PlaySessionDetailModal: React.FC = () => {
               Tổng hóa đơn:
             </span>
             <span className="text-base font-black text-brand-700">
-              {formatVND(session.grandTotal)}
+              {formatVND(computedGrandTotal)}
             </span>
           </div>
 
           <div className="grid grid-cols-3 gap-2 text-[11px]">
             <div className="bg-white/80 p-2 rounded-xl border border-emerald-100">
-              <span className="text-slate-400 block text-[10px] font-medium">Tiền sân ({session.courts.length} sân):</span>
+              <span className="text-slate-400 block text-[10px] font-medium">Tiền sân ({(session.courts || []).length} sân):</span>
               <span className="font-extrabold text-slate-800">
-                {formatVND(session.totalCourtFee)}
+                {formatVND(computedTotalCourtFee)}
               </span>
             </div>
 
             <div className="bg-white/80 p-2 rounded-xl border border-emerald-100">
               <span className="text-slate-400 block text-[10px] font-medium">Tiền cầu:</span>
               <span className="font-extrabold text-emerald-700">
-                {formatVND(session.totalShuttlecockFee)}
+                {formatVND(computedTotalShuttlecockFee)}
               </span>
             </div>
 
@@ -712,7 +940,7 @@ export const PlaySessionDetailModal: React.FC = () => {
                   disabled={isReadOnly}
                   onFocus={(e) => e.target.select()}
                   onChange={(e) => handleServiceFeeChange(e.target.value)}
-                  onBlur={() => updateSessionServiceFee(session.id, cleanNumber(serviceFeeStr))}
+                  onBlur={handleServiceFeeBlur}
                   className={
                     isReadOnly
                       ? 'w-full bg-slate-100 border border-slate-200 text-slate-500 font-extrabold text-right pl-1.5 pr-4 py-0.5 rounded cursor-not-allowed text-xs'
@@ -730,7 +958,7 @@ export const PlaySessionDetailModal: React.FC = () => {
 
       {/* Footer Controllers */}
       <DialogFooter>
-        {!showCancelConfirm ? (
+        {!showCancelConfirm && !showDeleteConfirm ? (
           <div className="flex items-center gap-2">
             {!isReadOnly && (session.status === 'UPCOMING' || session.status === 'READY') && (
               <Button
@@ -745,15 +973,15 @@ export const PlaySessionDetailModal: React.FC = () => {
             {!isReadOnly && (
               <Button
                 onClick={handleSaveDetail}
-                disabled={!isDirty}
+                disabled={!isDirty || isSubmitting}
                 className={
-                  isDirty
+                  isDirty && !isSubmitting
                     ? 'px-3.5 py-2.5 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shadow-md shadow-brand-500/25 flex items-center justify-center gap-1.5'
                     : 'px-3.5 py-2.5 bg-slate-200 text-slate-400 text-xs font-bold cursor-not-allowed'
                 }
               >
                 <Check className="w-3.5 h-3.5" />
-                <span>Lưu</span>
+                <span>{isSubmitting ? 'Đang lưu...' : 'Lưu'}</span>
               </Button>
             )}
 

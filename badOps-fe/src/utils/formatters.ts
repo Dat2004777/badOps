@@ -5,6 +5,11 @@ export function formatVND(val: number | null | undefined): string {
   return `${val.toLocaleString('vi-VN')}đ`;
 }
 
+export function formatNumberVN(val: number | null | undefined): string {
+  if (val === null || val === undefined || isNaN(val)) return '0';
+  return val.toLocaleString('vi-VN');
+}
+
 export function cleanNumber(val: string | number | undefined | null): number {
   if (val === null || val === undefined) return 0;
   if (typeof val === 'number') return isNaN(val) ? 0 : val;
@@ -114,4 +119,18 @@ export function getStatusMeta(status: SessionStatus): StatusMeta {
     border: 'border-slate-200',
     dotColor: 'bg-slate-400',
   };
+}
+
+export function calculateDurationHours(startIso: string, endIso: string): number {
+  try {
+    const s = new Date(startIso);
+    const e = new Date(endIso);
+    const sHours = s.getHours() + s.getMinutes() / 60;
+    const eHours = e.getHours() + e.getMinutes() / 60;
+    let dur = eHours - sHours;
+    if (dur <= 0) dur = 2;
+    return dur;
+  } catch {
+    return 2;
+  }
 }

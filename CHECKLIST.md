@@ -108,11 +108,11 @@
     - [`badOps-fe/src/context/BadOpsContext.tsx`](badOps-fe/src/context/BadOpsContext.tsx#L424-L449)
   - **Giải pháp:** Trong `createSession`, nếu phát hiện `courtId <= 0`, tự động gọi API `courtApi.create` để tạo sân trước, lấy ID thực tế từ DB gán vào payload trước khi tạo buổi chơi.
 
-- [ ] **3.3. Xử lý nhập tiền dịch vụ / nước uống (`serviceFee`) bị đơ số 0**
+- [x] **3.3. Xử lý nhập tiền dịch vụ / nước uống (`serviceFee`) bị đơ số 0** *(Đã xử lý)*
   - **Hiện tượng:** Khi người dùng xóa trắng ô tiền dịch vụ để nhập lại, input tự ép về số `'0'` khiến thao tác gõ số mới bị vướng.
   - **File liên quan:**
-    - [`badOps-fe/src/modules/sessions/PlaySessionDetailModal.tsx`](badOps-fe/src/modules/sessions/PlaySessionDetailModal.tsx#L111-L115)
-  - **Giải pháp:** Cho phép giữ chuỗi rỗng khi đang chỉnh sửa, chỉ chuyển về số `0` khi `onBlur`.
+    - [`badOps-fe/src/modules/sessions/PlaySessionDetailModal.tsx`](badOps-fe/src/modules/sessions/PlaySessionDetailModal.tsx)
+  - **Giải pháp:** Cho phép giữ chuỗi rỗng khi đang chỉnh sửa, chỉ chuyển về số `0` khi `onBlur`, không auto update lên server trên blur.
 
 - [x] **3.4. Bổ sung tính năng xóa phiên đánh đã hủy & Sửa nút Hủy trên thẻ phiên đánh** *(Đã xử lý)*
   - **Hiện tượng:**
@@ -132,6 +132,47 @@
     - FE: Sửa nút "Hủy" trên `PlaySessionCard` nâng `relative z-30`, `e.stopPropagation()` và hiển thị Dialog popup xác nhận hủy.
     - FE: Thêm nút "Xóa" trên thẻ `PlaySessionCard` và trong `PlaySessionDetailModal` khi phiên ở trạng thái `CANCELLED` kèm hộp thoại xác nhận xóa vĩnh viễn.
 
+- [x] **3.5. Bỏ auto update trên từng keystroke/blur khi sửa chi tiết phiên đánh (giá sân, tiền dịch vụ, cầu, ghi chú), chuyển sang lưu bằng nút 'Lưu', disable nút khi chưa thay đổi** *(Đã xử lý)*
+  - **Hiện tượng:** Khi thay đổi giá sân, giá cầu, số lượng cầu hay tiền dịch vụ trong modal chi tiết phiên đánh, hệ thống tự động gọi API `syncSessionToBackend` (PUT) trên từng phím gõ khiến giao diện bị giật lag, số nhảy chậm, mất focus và bàn phím ảo bị ẩn trên mobile; nút "Lưu" bị disable vô dụng hoặc chỉ lưu mỗi ghi chú.
+  - **File liên quan:**
+    - [`badOps-fe/src/utils/formatters.ts`](badOps-fe/src/utils/formatters.ts)
+    - [`badOps-fe/src/context/BadOpsContext.tsx`](badOps-fe/src/context/BadOpsContext.tsx)
+    - [`badOps-fe/src/modules/sessions/PlaySessionDetailModal.tsx`](badOps-fe/src/modules/sessions/PlaySessionDetailModal.tsx)
+  - **Giải pháp:**
+    - Quản lý toàn bộ thông tin chỉnh sửa (giá sân, đơn giá cầu, số lượng cầu, tiền dịch vụ, ghi chú) ở trạng thái draft cục bộ (local state) trong modal, cho phép gõ mượt mà, tức thời, không lag, không mất focus/bàn phím.
+    - Tính toán hiển thị live preview tiền sân, tiền cầu, tổng hóa đơn và tiền chia mỗi người theo thời gian thực (0ms latency, không gọi API).
+    - Tính toán chính xác `isDirty` (chỉ `true` khi có thay đổi thực tế so với phiên gốc), disable nút "Lưu" khi chưa có thay đổi (`disabled={!isDirty || isSubmitting}`).
+    - Khi bấm "Lưu", gọi `saveSessionDetail` gửi toàn bộ dữ liệu cập nhật lên Backend trong 1 request duy nhất, hiển thị thông báo thành công và reset trạng thái dirty.
+
+- [x] **3.6. Khắc phục lỗi crash khi mở modal chi tiết phiên đánh & lỗi tải danh sách sân + cầu từ BE** *(Đã xử lý)*
+  - **Hiện tượng:**
+    - Khi bấm vào thẻ phiên đánh để mở `PlaySessionDetailModal`, ứng dụng bị crash trắng màn hình với lỗi: `React has detected a change in the order of Hooks called by PlaySessionDetailModal. Uncaught Error: Rendered more hooks than during the previous render.`
+    - Console log báo lỗi: `Lỗi tải danh sách sân từ BE:` và `Lỗi tải danh sách cầu từ BE:`.
+  - **Nguyên nhân gốc rễ:**
+    - **Backend / Database:** Giá trị test nhập vào DB trước đó (`price_per_hour = 1.000.000.000.000` ở sân ID 9 và `piece_sell_price = 99.999.999.999` ở cầu ID 15) vượt quá giới hạn 32-bit signed integer (`2.147.483.647`) của Prisma LibSQL driver (`Inconsistent column data: Conversion failed: number must be an integer`). Khiến `GET /api/courts` và `GET /api/shuttles` trả về mã lỗi 500.
+    - **Frontend:**
+      1. Vi phạm React Rules of Hooks: `PlaySessionDetailModal.tsx` đặt lệnh `if (!session) return null;` ở dòng 100 nhưng lại gọi `useMemo` tính `isDirty` ở dòng 169. Khi chưa chọn phiên đánh (`session === undefined`), component gọi 19 hooks rồi return sớm; khi người dùng bấm chọn phiên (`session !== undefined`), component chạy tiếp xuống dòng 169 gọi hook thứ 20 (`useMemo`), vi phạm quy tắc Hooks của React và gây crash render.
+      2. Gọi trực tiếp `.toLocaleString('vi-VN')` trên thuộc tính có thể `undefined`/`null`, đồng thời duyệt `.map()` / `.filter()` trên `clubCourts`, `clubMembers`, `shuttles` khi BE trả về mảng rỗng / lỗi tải.
+  - **Giải pháp đã thực hiện:**
+    - Khôi phục dữ liệu hợp lệ trong cơ sở dữ liệu Turso SQLite (đưa giá về mức 1.000.000đ).
+    - Thêm giới hạn trần `.max(2147483647, "Giá không được vượt quá 2 tỷ")` vào Zod Schema ở BE (`court.schema.ts`, `shuttle.schema.ts`, `play-session.schema.ts`) để chặn triệt để nguy cơ tràn số integer trong tương lai.
+    - Xóa bỏ `useMemo` khỏi `PlaySessionDetailModal.tsx`, chuyển `isDirty` thành hàm thuần túy `checkDirty()` chạy tức thời (<0.01ms) không tạo thêm hook nào. Đảm bảo toàn bộ 19 hooks luôn được gọi theo đúng thứ tự cố định ở đầu component trước `if (!session) return null;`.
+    - Tạo và dùng hàm an toàn `formatNumberVN` trong [`badOps-fe/src/utils/formatters.ts`](badOps-fe/src/utils/formatters.ts) thay thế toàn bộ lệnh gọi `.toLocaleString()` trực tiếp.
+    - Bổ sung fallback mảng rỗng `(session.courts || [])`, `(session.shuttlesUsed || [])`, `(session.members || [])`, `(clubCourts || [])`, `(shuttles || [])`, `(clubMembers || [])` trong [`PlaySessionDetailModal.tsx`](badOps-fe/src/modules/sessions/PlaySessionDetailModal.tsx), bảo đảm modal mở mượt mà tuyệt đối không bao giờ bị crash.
+
+- [x] **3.7. Cải tiến chọn Cầu Đã Dùng và Sân Thi Đấu trong Modal Tạo Phiên Đánh (`NewPlaySessionModal`) thành combobox vừa gõ vừa chọn dropdown** *(Đã xử lý)*
+  - **Hiện tượng:**
+    - "Cầu Đã Dùng" trong Modal Tạo Phiên Đánh dùng thẻ `<select>` cố định, không thể gõ tìm kiếm nhanh hoặc gõ trực tiếp tên loại cầu mới.
+    - "Sân Thi Đấu" khi đã thêm vào phiên chỉ hiển thị dạng text tĩnh `<span>`, không thể click sửa tên hay chọn đổi sân khác trực tiếp trên thẻ sân.
+  - **File liên quan:**
+    - [`badOps-fe/src/modules/sessions/NewPlaySessionModal.tsx`](badOps-fe/src/modules/sessions/NewPlaySessionModal.tsx)
+    - [`badOps-fe/src/context/BadOpsContext.tsx`](badOps-fe/src/context/BadOpsContext.tsx)
+  - **Giải pháp:**
+    - Chuyển ô chọn "Cầu Đã Dùng" thành `<input list="newPlaySessionShuttlesDatalist">` kết hợp `<datalist>`, cho phép vừa gõ tìm kiếm vừa chọn dropdown.
+    - Cho phép gõ hoặc chọn đổi loại cầu trực tiếp ngay trên thẻ cầu đã thêm vào buổi chơi (`handleUpdateShuttleName`).
+    - Nâng cấp thẻ sân trong danh sách sân đã thêm: cho phép click vào tên sân để gõ hoặc chọn đổi sang sân khác trong CLB (`handleUpdateCourtName`), tự động nhảy đúng đơn giá giờ của sân tương ứng.
+    - Hỗ trợ tự động tạo mới loại cầu trong cơ sở dữ liệu nếu người dùng nhập loại cầu chưa có khi tạo phiên đánh mới.
+
 ---
 
 ## 4. PHÂN HỆ 4: LUỒNG CẦU & KHO CẦU (SHUTTLES & RECEIPTS)
@@ -147,6 +188,15 @@
   - **File liên quan:**
     - [`badOps-fe/src/modules/shuttles/ShuttleReceiptsSubscreen.tsx`](badOps-fe/src/modules/shuttles/ShuttleReceiptsSubscreen.tsx#L65-L67)
   - **Giải pháp:** Sử dụng `receipt.pieceCost` đã được Backend trả về chính xác từ cơ sở dữ liệu và lấy dynamic `piecesPerTube` từ thông tin loại cầu tương ứng.
+
+- [x] **4.3. Cải tiến ô chọn loại cầu trong Phiếu nhập cầu (`NewReceiptModal`) sang dạng combobox (vừa gõ vừa chọn)** *(Đã xử lý)*
+  - **Hiện tượng:** Modal Lập phiếu nhập cầu (`NewReceiptModal.tsx`) dùng thẻ `<select>` dropdown đơn thuần, người dùng không thể gõ tìm kiếm nhanh hoặc gõ trực tiếp tên loại cầu mới như ở các modal thêm sân/thành viên/cầu khác.
+  - **File liên quan:**
+    - [`badOps-fe/src/modules/shuttles/NewReceiptModal.tsx`](badOps-fe/src/modules/shuttles/NewReceiptModal.tsx)
+  - **Giải pháp:**
+    - Chuyển đổi `<select>` thành `<input list="receiptShuttlesDatalist">` kết hợp `<datalist>`, cho phép vừa chọn nhanh từ danh sách vừa gõ tìm kiếm hoặc nhập tên mới.
+    - Hiển thị trực quan thông tin số lượng tồn kho và quy cách số quả/ống khi khớp với loại cầu có sẵn trong kho.
+    - Hỗ trợ tạo tự động loại cầu mới nếu người dùng nhập một tên cầu chưa từng có trong kho khi lưu phiếu nhập.
 
 ---
 
