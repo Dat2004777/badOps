@@ -4,6 +4,7 @@ import { useBadOps } from '@/context/BadOpsContext';
 import { SearchInput } from '@/components/common/SearchInput';
 import { Dialog } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { formatVND } from '@/utils/formatters';
 
 export const ShuttleListSubscreen: React.FC = () => {
   const { shuttles, openShuttleModal, deleteShuttle, isLoadingShuttles } = useBadOps();
@@ -177,7 +178,7 @@ export const ShuttleListSubscreen: React.FC = () => {
                   ? shuttle.pieceSellPrice - shuttle.pieceCostPrice
                   : 0;
               const profitText =
-                profit > 0 ? `+${(profit / 1000).toFixed(0)}.000/quả` : '-';
+                profit > 0 ? `+${formatVND(profit)}/quả` : profit < 0 ? `${formatVND(profit)}/quả` : '-';
 
               return (
                 <div
@@ -205,7 +206,7 @@ export const ShuttleListSubscreen: React.FC = () => {
                       <span className="text-slate-400 text-[10px]">Thu vào:</span>
                       <span className="font-bold text-slate-700">
                         {shuttle.pieceCostPrice
-                          ? `${(shuttle.pieceCostPrice / 1000).toFixed(0)}.000/quả`
+                          ? `${formatVND(shuttle.pieceCostPrice)}/quả`
                           : '-'}
                       </span>
                     </div>
@@ -213,7 +214,7 @@ export const ShuttleListSubscreen: React.FC = () => {
                       <span className="text-slate-400 text-[10px]">Bán ra:</span>
                       <span className="font-bold text-brand-600">
                         {shuttle.pieceSellPrice
-                          ? `${(shuttle.pieceSellPrice / 1000).toFixed(0)}.000/quả`
+                          ? `${formatVND(shuttle.pieceSellPrice)}/quả`
                           : '-'}
                       </span>
                     </div>
