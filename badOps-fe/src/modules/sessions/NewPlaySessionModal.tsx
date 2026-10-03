@@ -8,6 +8,7 @@ import {
   Plus,
   Trash2,
   LayoutGrid,
+  CalendarPlus,
 } from 'lucide-react';
 import { Dialog, DialogHeader, DialogContent, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -450,7 +451,22 @@ export const NewPlaySessionModal: React.FC = () => {
     <Dialog isOpen={isNewSessionModalOpen} onClose={closeNewSessionModal} maxWidth="sm:max-w-[420px]">
       {/* Header Modal - matching PlaySessionDetailModal */}
       <DialogHeader onClose={closeNewSessionModal}>
-        <div className="space-y-2">
+        <div className="space-y-2.5">
+          {/* Title Row */}
+          <div className="flex items-center gap-2.5 pr-8">
+            <div className="w-8 h-8 rounded-xl bg-brand-50 text-brand-700 flex items-center justify-center shrink-0 shadow-sm border border-brand-100">
+              <CalendarPlus className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="font-extrabold text-slate-800 text-sm">
+                Thêm Lịch Mới
+              </h3>
+              <span className="text-[10px] font-semibold text-brand-600 bg-brand-50 px-1.5 py-0.5 rounded-full inline-block">
+                Lên lịch buổi chơi
+              </span>
+            </div>
+          </div>
+
           {/* Row 1: Date picker badge & Status badge */}
           <div className="flex justify-between items-center gap-2 pr-8">
             <div className="flex items-center gap-2 flex-wrap">
