@@ -13,7 +13,7 @@
 | **Member as Guest** | 🔴 Nghiêm trọng (Critical) | Nhân bản dữ liệu rác | Mỗi lần tạo/sửa session đều INSERT member mới dù đã tồn tại; FE xóa mất `memberId` khi sync |
 | **Đặt lịch (Sessions)** | 🔴 Nghiêm trọng (Critical) | Kẹt trạng thái & Crash API | Không có nút bắt đầu đánh từ `UPCOMING`; Nhập tên sân mới gán ID âm làm sập API |
 | **Frontend Build** | 🟢 Đã xử lý (Fixed) | ✅ Build Passed 100% | Đã sửa 10 lỗi TypeScript compile errors, `npm run build` xuất bản Vite thành công |
-| **Cầu & Nhập kho** | 🟡 Trung bình (Medium) | Lệch công thức tính giá | BE làm tròn 2 lần, FE làm tròn 1 lần; Hardcode 12 quả/ống khi hiển thị lịch sử nhập |
+| **Cầu & Nhập kho** | 🟢 Đã xử lý (Fixed) | ✅ Đồng bộ 100% | Đã đồng bộ công thức tính giá vốn `pieceCost`, sửa hiển thị `formatVND` trong kho cầu, bỏ hardcode 12 quả/ống |
 | **Sân cầu (Courts)** | 🟡 Trung bình (Medium) | Cấu hình giá cố định | Hardcode giá 120.000đ khi thêm sân tự do thay vì lấy giá người dùng nhập |
 
 ---
@@ -34,16 +34,23 @@
     - [`badOps-be/src/utils/calculateEqualSplit.util.ts`](badOps-be/src/utils/calculateEqualSplit.util.ts#L6-L15)
   - **Giải pháp:** Chia đều phần nguyên theo $K$ (hàng nghìn) và phân bổ phần dư lẻ $remK$ thành từng $+1.000đ$ cho $remK$ người đầu tiên (vd: 34k - 33k - 33k, chênh lệch tối đa 1.000đ giữa các thành viên).
 
-- [ ] **1.3. Lệch công thức tính giá vốn 1 quả cầu (`pieceCost`) giữa các màn hình**
+- [x] **1.3. Lệch công thức tính giá vốn 1 quả cầu (`pieceCost`) giữa các màn hình & Lỗi hiển thị kho cầu** *(Đã sửa: Đồng bộ công thức tính giá vốn, hiển thị formatVND chính xác từng đồng)*
   - **Hiện tượng:**
     - BE (`shuttleReceipt.service.ts`): Làm tròn 2 lần: `tubePrice = Math.round(totalAmount / tubeQty)`, sau đó `pieceCost = Math.round(tubePrice / piecesPerTube)`.
     - FE Modal (`NewReceiptModal.tsx`): Làm tròn 1 lần: `Math.round(totalAmount / (tubeQty * piecesPerTube))`.
+    - FE Kho cầu (`ShuttleListSubscreen.tsx`): Hiển thị `(shuttle.pieceCostPrice / 1000).toFixed(0) + '.000/quả'` làm tròn sai lệch hàng nghìn, khiến giá vốn ví dụ `26.333đ` bị hiển thị thành `26.000/quả`, không khớp với giá cầu nhập.
     - FE Lịch sử (`ShuttleReceiptsSubscreen.tsx`): Hardcode chia cho 12 quả: `Math.round(receipt.tubePrice / 12)`.
   - **File liên quan:**
-    - [`badOps-be/src/services/shuttleReceipt.service.ts`](badOps-be/src/services/shuttleReceipt.service.ts#L55-L56)
+    - [`badOps-be/src/services/shuttleReceipt.service.ts`](badOps-be/src/services/shuttleReceipt.service.ts#L55-L57) & [L114-L116](badOps-be/src/services/shuttleReceipt.service.ts#L114-L116)
+    - [`badOps-be/src/services/shuttle.service.ts`](badOps-be/src/services/shuttle.service.ts#L8)
     - [`badOps-fe/src/modules/shuttles/NewReceiptModal.tsx`](badOps-fe/src/modules/shuttles/NewReceiptModal.tsx#L34-L35)
-    - [`badOps-fe/src/modules/shuttles/ShuttleReceiptsSubscreen.tsx`](badOps-fe/src/modules/shuttles/ShuttleReceiptsSubscreen.tsx#L65)
-  - **Giải pháp:** Thống nhất công thức tính giá vốn quả từ tổng tiền và tổng quả thực tế. Lấy đúng `piecesPerTube` từ thông tin loại cầu.
+    - [`badOps-fe/src/modules/shuttles/ShuttleListSubscreen.tsx`](badOps-fe/src/modules/shuttles/ShuttleListSubscreen.tsx#L180-L220)
+    - [`badOps-fe/src/modules/shuttles/ShuttleReceiptsSubscreen.tsx`](badOps-fe/src/modules/shuttles/ShuttleReceiptsSubscreen.tsx#L65-L67)
+  - **Giải pháp đã thực hiện:**
+    - Thống nhất công thức tính giá vốn quả từ tổng tiền và tổng quả thực tế (`Math.round(data.totalAmount / totalPieces)`) ở cả `create` và `update` trong Backend.
+    - Bổ sung `piecesPerTube: true` vào `shuttleSelect` trong `shuttle.service.ts` ở BE để FE nhận đúng số quả/ống.
+    - Sửa `ShuttleListSubscreen.tsx`: Sử dụng `formatVND(shuttle.pieceCostPrice) + '/quả'` thay cho chuỗi làm tròn `toFixed(0).000/quả`. Giá vốn `26.333đ/quả` hiển thị chính xác và khớp 100% giữa Phiếu nhập cầu, Lịch sử nhập cầu và Tồn kho cầu. Đồng thời cập nhật `formatVND` cho giá bán và lãi / quả.
+    - Sửa `ShuttleReceiptsSubscreen.tsx`: Lấy `piecesPerTube` theo từng loại cầu khi fallback thay vì gán cứng 12.
 
 - [ ] **1.4. Lệch thời lượng tính tiền sân khi chơi qua đêm / fallback**
   - **Hiện tượng:** `NewPlaySessionModal` fallback `dur = 1` nếu âm; `BadOpsContext` fallback `dur = 2`. Nếu giờ đánh qua nửa đêm (vd: 23:00 đến 01:00 sáng hôm sau), FE bị tính sai số giờ do chỉ trừ giờ trong ngày.
@@ -117,11 +124,11 @@
     - [`badOps-fe/src/modules/shuttles/ShuttlecockView.tsx`](badOps-fe/src/modules/shuttles/ShuttlecockView.tsx#L13-L15)
   - **Giải pháp:** Bật lại đoạn hiển thị ước tính số buổi còn đủ cầu hoặc loại bỏ biến thừa để pass build.
 
-- [ ] **4.2. Khắc phục hardcode 12 quả/ống trong Lịch sử nhập cầu**
+- [x] **4.2. Khắc phục hardcode 12 quả/ống trong Lịch sử nhập cầu** *(Đã sửa: Sử dụng receipt.pieceCost hoặc fallback theo piecesPerTube của loại cầu)*
   - **Hiện tượng:** `ShuttleReceiptsSubscreen.tsx` hiển thị giá 1 quả bằng cách chia cố định cho 12 khi không có sẵn `pieceCost`.
   - **File liên quan:**
-    - [`badOps-fe/src/modules/shuttles/ShuttleReceiptsSubscreen.tsx`](badOps-fe/src/modules/shuttles/ShuttleReceiptsSubscreen.tsx#L65)
-  - **Giải pháp:** Sử dụng `receipt.pieceCost` đã được Backend trả về chính xác từ cơ sở dữ liệu.
+    - [`badOps-fe/src/modules/shuttles/ShuttleReceiptsSubscreen.tsx`](badOps-fe/src/modules/shuttles/ShuttleReceiptsSubscreen.tsx#L65-L67)
+  - **Giải pháp:** Sử dụng `receipt.pieceCost` đã được Backend trả về chính xác từ cơ sở dữ liệu và lấy dynamic `piecesPerTube` từ thông tin loại cầu tương ứng.
 
 ---
 

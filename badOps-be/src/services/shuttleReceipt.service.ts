@@ -53,8 +53,8 @@ export const shuttleReceiptService = {
       }
 
       const tubePrice = Math.round(data.totalAmount / data.tubeQuantity);
-      const pieceCost = Math.round(tubePrice / shuttle.piecesPerTube);
       const totalPieces = data.tubeQuantity * shuttle.piecesPerTube;
+      const pieceCost = totalPieces > 0 ? Math.round(data.totalAmount / totalPieces) : 0;
 
       const receipt = await tx.shuttleReceipt.create({
         select: shuttleReceiptSelect,
@@ -112,7 +112,7 @@ export const shuttleReceiptService = {
       }
 
       const tubePrice = Math.round(data.totalAmount / data.tubeQuantity);
-      const pieceCost = Math.round(tubePrice / shuttle.piecesPerTube);
+      const pieceCost = newPieces > 0 ? Math.round(data.totalAmount / newPieces) : 0;
 
       const updatedReceipt = await tx.shuttleReceipt.update({
         select: shuttleReceiptSelect,
