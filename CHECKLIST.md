@@ -177,7 +177,7 @@
 
 ## 4. PHÂN HỆ 4: LUỒNG CẦU & KHO CẦU (SHUTTLES & RECEIPTS)
 
-- [ ] **4.1. Sửa lỗi tính tiêu hao trung bình và hiển thị tồn kho cầu**
+- [Bỏ - không cần tính tốc độ tiêu hao] **4.1. Sửa lỗi tính tiêu hao trung bình và hiển thị tồn kho cầu**
   - **Hiện tượng:** `ShuttlecockView.tsx` bị lỗi TypeScript TS6133 do biến `estimatedSessions` không được dùng (đoạn JSX hiển thị đã bị comment out).
   - **File liên quan:**
     - [`badOps-fe/src/modules/shuttles/ShuttlecockView.tsx`](badOps-fe/src/modules/shuttles/ShuttlecockView.tsx#L13-L15)
