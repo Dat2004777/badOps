@@ -728,25 +728,35 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const addShuttleToSession = async (sessionId: number, shuttleName: string, quantity: number) => {
-    let existingDb = shuttles.find(
-      (s) => s.shuttleName.toLowerCase() === shuttleName.toLowerCase().trim()
+    const trimmed = shuttleName.trim();
+    const existingDb = shuttles.find(
+      (s) => s.shuttleName.toLowerCase() === trimmed.toLowerCase()
     );
     if (!existingDb) {
-      try {
-        existingDb = await shuttleApi.create(shuttleName.trim(), 23000);
-        setShuttles((prev) => [...prev, existingDb!]);
-      } catch (err: any) {
-        showToast(err.message || 'Lỗi tạo loại cầu mới', 'error');
-        return;
-      }
+      showToast(`Loại cầu "${trimmed}" không tồn tại trong kho! Vui lòng lập phiếu nhập kho trước.`, 'error');
+      return;
+    }
+
+    if (existingDb.remainingQuantity <= 0) {
+      showToast(`Loại cầu "${existingDb.shuttleName}" đã hết (tồn kho: 0 quả)! Không thể thêm vào buổi chơi.`, 'error');
+      return;
     }
 
     const current = sessions.find((s) => s.id === sessionId);
     if (!current) return;
 
     const existsInSession = current.shuttlesUsed.find(
-      (s) => s.shuttleId === existingDb!.id
+      (s) => s.shuttleId === existingDb.id
     );
+
+    const currentQty = existsInSession ? existsInSession.quantity : 0;
+    if (currentQty + quantity > existingDb.remainingQuantity) {
+      showToast(
+        `Kho chỉ còn ${existingDb.remainingQuantity} quả "${existingDb.shuttleName}" (phiên đã chọn: ${currentQty}). Không đủ số lượng!`,
+        'error'
+      );
+      return;
+    }
 
     let newShuttles;
     if (existsInSession) {

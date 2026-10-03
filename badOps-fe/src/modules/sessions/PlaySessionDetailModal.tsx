@@ -46,6 +46,7 @@ export const PlaySessionDetailModal: React.FC = () => {
     cancelSession,
     deleteSession,
     saveSessionDetail,
+    showToast,
   } = useBadOps();
 
   const session = sessions.find((s) => s.id === selectedSessionId);
@@ -275,6 +276,13 @@ export const PlaySessionDetailModal: React.FC = () => {
 
   const handleShuttleQtyChange = (shuttleIdx: number, val: string) => {
     const raw = cleanNumber(val);
+    const su = session.shuttlesUsed[shuttleIdx];
+    const shuttle = (shuttles || []).find((s) => s.id === su?.shuttleId);
+    let finalVal = raw;
+    if (shuttle && raw > shuttle.remainingQuantity) {
+      showToast(`Kho chỉ còn tối đa ${shuttle.remainingQuantity} quả "${shuttle.shuttleName}"!`, 'error');
+      finalVal = Math.max(1, shuttle.remainingQuantity);
+    }
     setShuttleQuantities((prev) => {
       const next = [...prev];
       for (let i = 0; i < shuttleIdx; i++) {
@@ -282,7 +290,7 @@ export const PlaySessionDetailModal: React.FC = () => {
           next[i] = session.shuttlesUsed[i]?.quantity ?? 1;
         }
       }
-      next[shuttleIdx] = raw;
+      next[shuttleIdx] = finalVal;
       return next;
     });
   };
@@ -298,6 +306,8 @@ export const PlaySessionDetailModal: React.FC = () => {
   };
 
   const handleShuttleQtyDelta = (shuttleIdx: number, delta: number) => {
+    const su = session.shuttlesUsed[shuttleIdx];
+    const shuttle = (shuttles || []).find((s) => s.id === su?.shuttleId);
     setShuttleQuantities((prev) => {
       const next = [...prev];
       for (let i = 0; i < shuttleIdx; i++) {
@@ -307,6 +317,10 @@ export const PlaySessionDetailModal: React.FC = () => {
       }
       const current =
         next[shuttleIdx] !== undefined ? next[shuttleIdx] : (session.shuttlesUsed[shuttleIdx]?.quantity ?? 1);
+      if (delta > 0 && shuttle && current + delta > shuttle.remainingQuantity) {
+        showToast(`Kho chỉ còn tối đa ${shuttle.remainingQuantity} quả "${shuttle.shuttleName}"!`, 'error');
+        return next;
+      }
       next[shuttleIdx] = Math.max(1, current + delta);
       return next;
     });
@@ -368,9 +382,27 @@ export const PlaySessionDetailModal: React.FC = () => {
   };
 
   const handleConfirmAddShuttle = () => {
-    if (!newShuttleName.trim()) return;
+    const trimmed = newShuttleName.trim();
+    if (!trimmed) return;
+    const shuttle = (shuttles || []).find(
+      (s) => s.shuttleName.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (!shuttle) {
+      showToast(`Loại cầu "${trimmed}" không tồn tại trong kho! Vui lòng lập phiếu nhập kho trước.`, 'error');
+      return;
+    }
+    if (shuttle.remainingQuantity <= 0) {
+      showToast(`Loại cầu "${shuttle.shuttleName}" đã hết (tồn kho: 0 quả)! Không thể thêm.`, 'error');
+      return;
+    }
     const qty = cleanNumber(newShuttleQty) || 1;
-    addShuttleToSession(session.id, newShuttleName.trim(), qty);
+    const existing = (session.shuttlesUsed || []).find((su) => su.shuttleId === shuttle.id);
+    const currentQty = existing ? existing.quantity : 0;
+    if (currentQty + qty > shuttle.remainingQuantity) {
+      showToast(`Kho chỉ còn ${shuttle.remainingQuantity} quả "${shuttle.shuttleName}" (phiên đã dùng: ${currentQty}). Không đủ số lượng!`, 'error');
+      return;
+    }
+    addShuttleToSession(session.id, trimmed, qty);
     setNewShuttleName('');
     setNewShuttleQty('1');
     setIsAddShuttleOpen(false);
@@ -605,7 +637,7 @@ export const PlaySessionDetailModal: React.FC = () => {
                   <datalist id="shuttleDatalist">
                     {(shuttles || []).map((s) => (
                       <option key={s.id} value={s.shuttleName}>
-                        {s.shuttleName} ({formatVND(s.pieceSellPrice)}/quả)
+                        {s.shuttleName} {s.remainingQuantity <= 0 ? '(HẾT HÀNG - Tồn: 0)' : `(Kho: ${s.remainingQuantity} | ${formatVND(s.pieceSellPrice)}/quả)`}
                       </option>
                     ))}
                   </datalist>

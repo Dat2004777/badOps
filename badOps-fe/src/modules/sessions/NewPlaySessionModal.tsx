@@ -43,6 +43,7 @@ export const NewPlaySessionModal: React.FC = () => {
     members: clubMembers,
     shuttles,
     createSession,
+    showToast,
   } = useBadOps();
 
   // Basic session details
@@ -240,14 +241,35 @@ export const NewPlaySessionModal: React.FC = () => {
       (s) => s.shuttleName.toLowerCase() === trimmed.toLowerCase()
     );
 
+    if (!shuttle) {
+      showToast(`Loại cầu "${trimmed}" không tồn tại trong kho! Vui lòng lập phiếu nhập kho trước.`, 'error');
+      return;
+    }
+
+    if (shuttle.remainingQuantity <= 0) {
+      showToast(`Loại cầu "${shuttle.shuttleName}" đã hết hàng (tồn kho: 0 quả)! Không thể thêm.`, 'error');
+      return;
+    }
+
     const qty = parseInt(newShuttleQty, 10) || 1;
-    const shuttleId = shuttle ? shuttle.id : -Date.now();
-    const sellPrice = shuttle?.pieceSellPrice || 25000;
+    const existing = selectedShuttles.find(
+      (s) => s.shuttleId === shuttle.id || s.shuttleName.toLowerCase() === trimmed.toLowerCase()
+    );
+    const currentQty = existing ? existing.quantity : 0;
+
+    if (currentQty + qty > shuttle.remainingQuantity) {
+      showToast(
+        `Kho chỉ còn ${shuttle.remainingQuantity} quả "${shuttle.shuttleName}" (đã chọn: ${currentQty}). Không đủ số lượng!`,
+        'error'
+      );
+      return;
+    }
+
+    const shuttleId = shuttle.id;
+    const sellPrice = shuttle.pieceSellPrice || 25000;
 
     const existingIndex = selectedShuttles.findIndex(
-      (s) =>
-        (shuttle && s.shuttleId === shuttle.id) ||
-        s.shuttleName.toLowerCase() === trimmed.toLowerCase()
+      (s) => s.shuttleId === shuttle.id || s.shuttleName.toLowerCase() === trimmed.toLowerCase()
     );
 
     if (existingIndex >= 0) {
@@ -261,7 +283,7 @@ export const NewPlaySessionModal: React.FC = () => {
         ...prev,
         {
           shuttleId,
-          shuttleName: shuttle ? shuttle.shuttleName : trimmed,
+          shuttleName: shuttle.shuttleName,
           quantity: qty,
           pricePerPiece: sellPrice,
         },
@@ -292,6 +314,15 @@ export const NewPlaySessionModal: React.FC = () => {
   };
 
   const handleChangeShuttleQty = (index: number, delta: number) => {
+    const target = selectedShuttles[index];
+    if (!target) return;
+    if (delta > 0) {
+      const dbShuttle = shuttles.find((s) => s.id === target.shuttleId || s.shuttleName.toLowerCase() === target.shuttleName.toLowerCase());
+      if (dbShuttle && target.quantity + delta > dbShuttle.remainingQuantity) {
+        showToast(`Kho chỉ còn tối đa ${dbShuttle.remainingQuantity} quả "${dbShuttle.shuttleName}"!`, 'error');
+        return;
+      }
+    }
     setSelectedShuttles((prev) =>
       prev
         .map((s, idx) => {
@@ -304,8 +335,16 @@ export const NewPlaySessionModal: React.FC = () => {
   };
 
   const handleSetShuttleQtyDirect = (index: number, qty: number) => {
+    const target = selectedShuttles[index];
+    if (!target) return;
+    const dbShuttle = shuttles.find((s) => s.id === target.shuttleId || s.shuttleName.toLowerCase() === target.shuttleName.toLowerCase());
+    let finalQty = Math.max(1, qty);
+    if (dbShuttle && finalQty > dbShuttle.remainingQuantity) {
+      showToast(`Kho chỉ còn tối đa ${dbShuttle.remainingQuantity} quả "${dbShuttle.shuttleName}"!`, 'error');
+      finalQty = Math.max(1, dbShuttle.remainingQuantity);
+    }
     setSelectedShuttles((prev) =>
-      prev.map((s, idx) => (idx === index ? { ...s, quantity: Math.max(1, qty) } : s))
+      prev.map((s, idx) => (idx === index ? { ...s, quantity: finalQty } : s))
     );
   };
 
@@ -681,7 +720,7 @@ export const NewPlaySessionModal: React.FC = () => {
                       .filter((s) => s.status === 'IN_USE')
                       .map((s) => (
                         <option key={s.id} value={s.shuttleName}>
-                          {s.shuttleName} (Kho: {s.remainingQuantity} | {formatVND(s.pieceSellPrice || 0)})
+                          {s.shuttleName} {s.remainingQuantity <= 0 ? '(HẾT HÀNG - Tồn: 0)' : `(Kho: ${s.remainingQuantity} | ${formatVND(s.pieceSellPrice || 0)})`}
                         </option>
                       ))}
                   </datalist>
@@ -723,7 +762,7 @@ export const NewPlaySessionModal: React.FC = () => {
           <datalist id="sessionAllShuttlesDatalist">
             {shuttles.map((s) => (
               <option key={s.id} value={s.shuttleName}>
-                {s.shuttleName} (Kho: {s.remainingQuantity} | {formatVND(s.pieceSellPrice || 0)})
+                {s.shuttleName} {s.remainingQuantity <= 0 ? '(HẾT HÀNG - Tồn: 0)' : `(Kho: ${s.remainingQuantity} | ${formatVND(s.pieceSellPrice || 0)})`}
               </option>
             ))}
           </datalist>

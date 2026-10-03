@@ -21,9 +21,6 @@ const BadOpsMain: React.FC = () => {
 
   return (
     <div className="w-full max-w-md h-screen bg-slate-50 flex flex-col relative overflow-hidden shadow-xl">
-      {/* Toast Notification */}
-      <Toast message={toast.message} type={toast.type} isVisible={toast.isVisible} />
-
       {/* App Header */}
       <Header />
 
@@ -45,6 +42,9 @@ const BadOpsMain: React.FC = () => {
       <CourtModal />
       <ShuttleModal />
       <NewReceiptModal />
+
+      {/* Toast Notification (Highest z-index & DOM position above all modals) */}
+      <Toast message={toast.message} type={toast.type} isVisible={toast.isVisible} />
     </div>
   );
 };

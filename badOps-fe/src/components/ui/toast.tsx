@@ -15,10 +15,10 @@ export function Toast({ message, type = "success", isVisible }: ToastProps) {
   return (
     <div
       className={cn(
-        "absolute top-20 left-4 right-4 z-50 flex items-center gap-3 px-4 py-3 rounded-2xl shadow-xl border backdrop-blur-md transition-all duration-300 animate-in fade-in slide-in-from-top-4",
-        type === "success" && "bg-slate-900/95 text-white border-slate-700",
-        type === "error" && "bg-rose-950/95 text-white border-rose-800",
-        type === "info" && "bg-slate-900/95 text-white border-slate-700"
+        "fixed top-5 left-4 right-4 max-w-md mx-auto z-[9999] flex items-center gap-3 px-4 py-3 rounded-2xl shadow-2xl border backdrop-blur-md transition-all duration-300 animate-in fade-in slide-in-from-top-4 pointer-events-auto",
+        type === "success" && "bg-slate-900/95 text-white border-slate-700 shadow-slate-900/40",
+        type === "error" && "bg-rose-950/95 text-white border-rose-800 shadow-rose-950/50",
+        type === "info" && "bg-slate-900/95 text-white border-slate-700 shadow-slate-900/40"
       )}
     >
       {type === "success" && <CheckCircle2 className="w-5 h-5 text-brand-400 shrink-0" />}
