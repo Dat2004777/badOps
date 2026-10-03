@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { LayoutGrid } from 'lucide-react';
 import { useBadOps } from '@/context/BadOpsContext';
 import { SearchInput } from '@/components/common/SearchInput';
-import { formatVND } from '@/utils/formatters';
 
 export const CourtsView: React.FC = () => {
   const { courts, openCourtModal, isLoadingCourts } = useBadOps();
@@ -59,7 +58,7 @@ export const CourtsView: React.FC = () => {
                   {court.courtName}
                 </span>
                 <span className="text-xs font-bold text-brand-600 bg-brand-50 px-2.5 py-1 rounded-lg">
-                  {formatVND(court.pricePerHour)}/h
+                  {(court.pricePerHour / 1000).toFixed(0)}.000/h
                 </span>
               </div>
             ))}

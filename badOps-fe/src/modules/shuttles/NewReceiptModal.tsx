@@ -139,7 +139,7 @@ export const NewReceiptModal: React.FC = () => {
             <div className="flex justify-between items-center text-xs">
               <span className="text-[11px] font-medium text-emerald-800 flex items-center gap-1">
                 <Calculator className="w-3.5 h-3.5" />
-                Đơn giá 1 ống:
+                Đơn giá 1 ống ({tubeQtyNum || 0} ống):
               </span>
               <span className="font-extrabold text-emerald-700">
                 {tubePrice > 0 ? `${formatVND(tubePrice)}/ống` : '0đ/ống'}
@@ -147,7 +147,7 @@ export const NewReceiptModal: React.FC = () => {
             </div>
             <div className="flex justify-between items-center text-xs border-t border-emerald-200/50 pt-1.5">
               <span className="text-[11px] font-medium text-emerald-800">
-                Giá vốn 1 quả:
+                Giá vốn 1 quả ({piecesPerTube} quả/ống):
               </span>
               <span className="font-extrabold text-emerald-700">
                 {pieceCost > 0 ? `${formatVND(pieceCost)}/quả` : '0đ/quả'}

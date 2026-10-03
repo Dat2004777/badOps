@@ -5,7 +5,6 @@ const shuttleSelect = {
   id: true,
   shuttleName: true,
   remainingQuantity: true,
-  piecesPerTube: true,
   pieceCostPrice: true,
   pieceSellPrice: true,
   status: true,
