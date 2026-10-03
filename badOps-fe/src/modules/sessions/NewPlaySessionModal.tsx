@@ -870,7 +870,7 @@ export const NewPlaySessionModal: React.FC = () => {
                   type="text"
                   value={newMemberNote}
                   onChange={(e) => setNewMemberNote(e.target.value)}
-                  placeholder="Ví dụ: Đã trả tiền mặt, chỉ đánh 1h..."
+                  placeholder="Thêm ghi chú"
                   className="w-full bg-white border border-slate-200 text-slate-800 rounded-lg p-1.5 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-brand-500"
                 />
               </div>
