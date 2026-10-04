@@ -2,9 +2,30 @@ import { apiClient } from './apiClient';
 import { Member } from '@/types';
 
 export const memberApi = {
-  getAll: async (): Promise<Member[]> => {
-    const res = await apiClient.get<Member[]>('/members');
-    return res.data;
+  getAll: async (params?: { page?: number; limit?: number }): Promise<Member[]> => {
+    const res = await apiClient.get<any>('/members', { params });
+    const list = Array.isArray(res.data) ? res.data : (res.data?.data || []);
+    return list;
+  },
+
+  getPaginated: async (
+    page: number = 1,
+    limit: number = 10
+  ): Promise<{ data: Member[]; pagination: any }> => {
+    const res = await apiClient.get<any>('/members', { params: { page, limit } });
+    if (res.data && Array.isArray(res.data.data)) {
+      return res.data;
+    }
+    const list = Array.isArray(res.data) ? res.data : [];
+    return {
+      data: list,
+      pagination: {
+        page,
+        limit,
+        total: list.length,
+        totalPages: Math.ceil(list.length / limit) || 1,
+      },
+    };
   },
 
   getById: async (id: number): Promise<Member> => {

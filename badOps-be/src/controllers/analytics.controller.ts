@@ -3,14 +3,32 @@ import { analyticsService } from "../services/analytics.service";
 
 export const analyticsController = {
   // GET /api/analytics/realtime-alerts
-  getRealtimeAlerts: async (_req: Request, res: Response) => {
+  getRealtimeAlerts: async (req: Request, res: Response) => {
     try {
-      const data = await analyticsService.getRealtimeAlerts();
+      const debtorPage = req.query.debtorPage ? Number(req.query.debtorPage) : undefined;
+      const debtorLimit = req.query.debtorLimit ? Number(req.query.debtorLimit) : undefined;
+      const data = await analyticsService.getRealtimeAlerts({ debtorPage, debtorLimit });
       return res.status(200).json(data);
     } catch (error: any) {
       console.error("Lỗi tại analyticsController: getRealtimeAlerts", error);
       return res.status(500).json({
         message: "Lỗi tải cảnh báo thời gian thực",
+        error: error?.message,
+      });
+    }
+  },
+
+  // GET /api/analytics/debtors?page=1&limit=10
+  getDebtors: async (req: Request, res: Response) => {
+    try {
+      const page = req.query.page ? Number(req.query.page) : 1;
+      const limit = req.query.limit ? Number(req.query.limit) : 10;
+      const data = await analyticsService.getDebtors(page, limit);
+      return res.status(200).json(data);
+    } catch (error: any) {
+      console.error("Lỗi tại analyticsController: getDebtors", error);
+      return res.status(500).json({
+        message: "Lỗi tải danh sách công nợ",
         error: error?.message,
       });
     }

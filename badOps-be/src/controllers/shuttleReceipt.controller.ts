@@ -4,7 +4,9 @@ import { shuttleReceiptService } from "../services/shuttleReceipt.service";
 export const shuttleReceiptController = {
   getAll: async (req: Request, res: Response) => {
     try {
-      const data = await shuttleReceiptService.getAll();
+      const page = req.query.page ? Number(req.query.page) : undefined;
+      const limit = req.query.limit ? Number(req.query.limit) : undefined;
+      const data = await shuttleReceiptService.getAll({ page, limit });
       return res.status(200).json(data);
     } catch (error: any) {
       console.log("Lỗi tại getAll: shuttleReceiptController", error);

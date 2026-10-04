@@ -2,21 +2,36 @@ import React, { useState } from 'react';
 import { AlertTriangle, Feather, Trash2, Loader2 } from 'lucide-react';
 import { useBadOps } from '@/context/BadOpsContext';
 import { SearchInput } from '@/components/common/SearchInput';
+import { Pagination } from '@/components/common/Pagination';
 import { Dialog } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { formatVND } from '@/utils/formatters';
 
+const PAGE_SIZE = 5;
+
 export const ShuttleListSubscreen: React.FC = () => {
   const { shuttles, openShuttleModal, deleteShuttle, isLoadingShuttles } = useBadOps();
   const [searchTerm, setSearchTerm] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
   const [deletingShuttle, setDeletingShuttle] = useState<{ id: number; name: string } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  const handleSearchChange = (val: string) => {
+    setSearchTerm(val);
+    setCurrentPage(1);
+  };
 
   // Ngưỡng cảnh báo: 24 quả
   const lowStockShuttles = shuttles.filter((s) => s.remainingQuantity <= 24);
 
   const filteredShuttles = shuttles.filter((s) =>
     s.shuttleName.toLowerCase().includes(searchTerm.toLowerCase().trim())
+  );
+
+  const totalPages = Math.ceil(filteredShuttles.length / PAGE_SIZE) || 1;
+  const paginatedShuttles = filteredShuttles.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE
   );
 
   const handleConfirmDelete = async () => {
@@ -139,7 +154,7 @@ export const ShuttleListSubscreen: React.FC = () => {
 
       <SearchInput
         value={searchTerm}
-        onChange={setSearchTerm}
+        onChange={handleSearchChange}
         placeholder="Tìm kiếm loại cầu..."
       />
 
@@ -172,7 +187,7 @@ export const ShuttleListSubscreen: React.FC = () => {
           </div>
         ) : (
           <div className="space-y-2">
-            {filteredShuttles.map((shuttle) => {
+            {paginatedShuttles.map((shuttle) => {
               const profit =
                 shuttle.pieceSellPrice && shuttle.pieceCostPrice
                   ? shuttle.pieceSellPrice - shuttle.pieceCostPrice
@@ -226,6 +241,16 @@ export const ShuttleListSubscreen: React.FC = () => {
                 </div>
               );
             })}
+
+            {/* Pagination: 5 shuttles / page */}
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              onPageChange={setCurrentPage}
+              totalItems={filteredShuttles.length}
+              pageSize={PAGE_SIZE}
+              itemName="loại cầu"
+            />
           </div>
         )}
       </div>

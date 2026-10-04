@@ -12,10 +12,43 @@ const shuttleSelect = {
 } as const;
 
 export const shuttleService = {
-  getAll: async () => {
+  getAll: async (params?: { page?: number; limit?: number }) => {
+    const where = { isDeleted: false };
+    if (params?.page !== undefined || params?.limit !== undefined) {
+      const page = Math.max(1, Number(params?.page) || 1);
+      const limit = Math.max(1, Number(params?.limit) || 5);
+      const skip = (page - 1) * limit;
+
+      const [total, list] = await Promise.all([
+        prisma.shuttle.count({ where }),
+        prisma.shuttle.findMany({
+          select: shuttleSelect,
+          where,
+          skip,
+          take: limit,
+          orderBy: { createdAt: "desc" },
+        }),
+      ]);
+
+      const data = list.map((item) => ({
+        ...item,
+        profit: (item.pieceSellPrice ?? 0) - (item.pieceCostPrice ?? 0),
+      }));
+
+      return {
+        data,
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit) || 1,
+        },
+      };
+    }
+
     const list = await prisma.shuttle.findMany({
       select: shuttleSelect,
-      where: { isDeleted: false },
+      where,
       orderBy: { createdAt: "desc" },
     });
 

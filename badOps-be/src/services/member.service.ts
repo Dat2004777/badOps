@@ -7,10 +7,38 @@ const memberSelect = {
 } as const;
 
 export const memberService = {
-  getAll: async () => {
+  getAll: async (params?: { page?: number; limit?: number }) => {
+    const where = { isDeleted: false };
+    if (params?.page !== undefined || params?.limit !== undefined) {
+      const page = Math.max(1, Number(params?.page) || 1);
+      const limit = Math.max(1, Number(params?.limit) || 10);
+      const skip = (page - 1) * limit;
+
+      const [total, data] = await Promise.all([
+        prisma.member.count({ where }),
+        prisma.member.findMany({
+          select: memberSelect,
+          where,
+          skip,
+          take: limit,
+          orderBy: { createdAt: "desc" },
+        }),
+      ]);
+
+      return {
+        data,
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit) || 1,
+        },
+      };
+    }
+
     return await prisma.member.findMany({
       select: memberSelect,
-      where: { isDeleted: false },
+      where,
       orderBy: { createdAt: "desc" },
     });
   },

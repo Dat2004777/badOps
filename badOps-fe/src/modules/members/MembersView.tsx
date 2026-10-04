@@ -2,20 +2,35 @@ import React, { useState } from 'react';
 import { Users, UserX } from 'lucide-react';
 import { useBadOps } from '@/context/BadOpsContext';
 import { SearchInput } from '@/components/common/SearchInput';
+import { Pagination } from '@/components/common/Pagination';
 
 export const MembersView: React.FC = () => {
   const { members, openMemberModal, isLoadingMembers } = useBadOps();
   const [searchTerm, setSearchTerm] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+
+  const PAGE_SIZE = 10;
+
+  const handleSearchChange = (val: string) => {
+    setSearchTerm(val);
+    setCurrentPage(1);
+  };
 
   const filteredMembers = members.filter((m) =>
     m.fullName.toLowerCase().includes(searchTerm.toLowerCase().trim())
+  );
+
+  const totalPages = Math.ceil(filteredMembers.length / PAGE_SIZE) || 1;
+  const paginatedMembers = filteredMembers.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE
   );
 
   return (
     <section className="space-y-4">
       <SearchInput
         value={searchTerm}
-        onChange={setSearchTerm}
+        onChange={handleSearchChange}
         placeholder="Tìm kiếm tên thành viên..."
       />
 
@@ -48,7 +63,7 @@ export const MembersView: React.FC = () => {
           </div>
         ) : (
           <div className="space-y-2">
-            {filteredMembers.map((member) => (
+            {paginatedMembers.map((member) => (
               <div
                 key={member.id}
                 onClick={() => openMemberModal(member.id)}
@@ -64,6 +79,16 @@ export const MembersView: React.FC = () => {
                 </div>
               </div>
             ))}
+
+            {/* Pagination: 10 members / page */}
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              onPageChange={setCurrentPage}
+              totalItems={filteredMembers.length}
+              pageSize={PAGE_SIZE}
+              itemName="thành viên"
+            />
           </div>
         )}
       </div>

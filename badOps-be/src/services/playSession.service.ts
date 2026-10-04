@@ -65,7 +65,33 @@ const playSessionSelect = {
 } as const;
 
 export const playSessionService = {
-  getAll: async () => {
+  getAll: async (params?: { page?: number; limit?: number }) => {
+    if (params?.page !== undefined || params?.limit !== undefined) {
+      const page = Math.max(1, Number(params?.page) || 1);
+      const limit = Math.max(1, Number(params?.limit) || 5);
+      const skip = (page - 1) * limit;
+
+      const [total, data] = await Promise.all([
+        prisma.playSession.count(),
+        prisma.playSession.findMany({
+          select: playSessionSelect,
+          skip,
+          take: limit,
+          orderBy: { createdAt: "desc" },
+        }),
+      ]);
+
+      return {
+        data,
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit) || 1,
+        },
+      };
+    }
+
     return await prisma.playSession.findMany({
       select: playSessionSelect,
       orderBy: { createdAt: "desc" },

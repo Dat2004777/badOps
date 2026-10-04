@@ -132,6 +132,7 @@ export interface RealtimeAlertsData {
     totalDebtAmount: number;
     debtorCount: number;
     debtors: DebtorParticipant[];
+    pagination?: PaginationMeta;
   };
 }
 
@@ -177,5 +178,12 @@ export interface StatusMeta {
   text: string;
   border: string;
   dotColor: string;
+}
+
+export interface PaginationMeta {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
 }
 
