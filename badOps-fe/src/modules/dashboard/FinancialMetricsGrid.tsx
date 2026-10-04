@@ -6,11 +6,13 @@ import { formatVND } from "@/utils/formatters";
 interface FinancialMetricsGridProps {
   financial?: FinancialSummaryData;
   isLoading?: boolean;
+  hideHeader?: boolean;
 }
 
 export const FinancialMetricsGrid: React.FC<FinancialMetricsGridProps> = ({
   financial,
   isLoading,
+  hideHeader = false,
 }) => {
   const totalCompletedCost = financial?.totalCompletedCost ?? 0;
   const totalShuttleRevenue = financial?.totalShuttleRevenue ?? 0;
@@ -21,15 +23,17 @@ export const FinancialMetricsGrid: React.FC<FinancialMetricsGridProps> = ({
 
   return (
     <div className="space-y-2.5">
-      <div className="flex items-center justify-between">
-        <h4 className="text-xs font-bold text-slate-800 flex items-center gap-1.5 uppercase tracking-wider">
-          <DollarSign className="w-4 h-4 text-emerald-600" />
-          <span>Chỉ số tài chính & Dòng tiền</span>
-        </h4>
-        <span className="text-[10px] font-semibold text-slate-400">
-          (Theo bộ lọc thời gian)
-        </span>
-      </div>
+      {!hideHeader && (
+        <div className="flex items-center justify-between">
+          <h4 className="text-xs font-bold text-slate-800 flex items-center gap-1.5 uppercase tracking-wider">
+            <DollarSign className="w-4 h-4 text-emerald-600" />
+            <span>Chỉ số tài chính & Dòng tiền</span>
+          </h4>
+          <span className="text-[10px] font-semibold text-slate-400">
+            (Theo bộ lọc thời gian)
+          </span>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-2.5">
         {/* Metric 1: Tổng tiền các buổi chơi COMPLETED */}

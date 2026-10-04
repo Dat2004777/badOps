@@ -10,7 +10,7 @@ import {
   Legend,
 } from 'recharts';
 import { formatVND } from '@/utils/formatters';
-import { TrendingUp, Package } from 'lucide-react';
+import { Package } from 'lucide-react';
 
 interface ShuttlePriceHistoryChartProps {
   data: Array<Record<string, any>>;

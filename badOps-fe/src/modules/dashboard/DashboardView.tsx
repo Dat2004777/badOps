@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { Calendar, AlertCircle, TrendingUp } from "lucide-react";
+import { Calendar, AlertCircle, TrendingUp, DollarSign, Layers } from "lucide-react";
 import {
   TimeRangeFilter,
   RealtimeAlertsData,
@@ -27,9 +27,14 @@ export const DashboardView: React.FC = () => {
   const [activeSubTab, setActiveSubTab] =
     useState<DashboardSubTab>("sessions_shuttles");
 
-  // Filter state for Financial tab
-  const [timeRange, setTimeRange] = useState<TimeRangeFilter>("month");
-  const [targetDate, setTargetDate] = useState<Date>(new Date());
+  // Filter state for Phần 1: Chỉ số tài chính
+  const [finTimeRange, setFinTimeRange] = useState<TimeRangeFilter>("month");
+  const [finTargetDate, setFinTargetDate] = useState<Date>(new Date());
+
+  // Filter state for Phần 2: Biến động giá vốn & Phân tích kho cầu
+  const [shuttleTimeRange, setShuttleTimeRange] =
+    useState<TimeRangeFilter>("month");
+  const [shuttleTargetDate, setShuttleTargetDate] = useState<Date>(new Date());
 
   // Data states
   const [realtimeAlerts, setRealtimeAlerts] =
@@ -40,7 +45,8 @@ export const DashboardView: React.FC = () => {
   );
 
   // Loading states
-  const [isLoadingMetrics, setIsLoadingMetrics] = useState(false);
+  const [isLoadingFin, setIsLoadingFin] = useState(false);
+  const [isLoadingShuttle, setIsLoadingShuttle] = useState(false);
 
   // Fetch realtime alerts (Group A)
   const fetchRealtimeAlerts = useCallback(async () => {
@@ -52,23 +58,33 @@ export const DashboardView: React.FC = () => {
     }
   }, []);
 
-  // Fetch financial summary and shuttle stats based on time filter (Group B & C)
-  const fetchFilteredAnalytics = useCallback(async () => {
+  // Fetch financial summary (Phần 1)
+  const fetchFinancialAnalytics = useCallback(async () => {
     try {
-      setIsLoadingMetrics(true);
-      const targetIso = targetDate.toISOString();
-      const [finData, statsData] = await Promise.all([
-        analyticsApi.getFinancialSummary(timeRange, targetIso),
-        analyticsApi.getShuttleStats(timeRange, targetIso),
-      ]);
+      setIsLoadingFin(true);
+      const targetIso = finTargetDate.toISOString();
+      const finData = await analyticsApi.getFinancialSummary(finTimeRange, targetIso);
       setFinancial(finData);
+    } catch (err: any) {
+      console.error("Lỗi tải chỉ số tài chính:", err);
+    } finally {
+      setIsLoadingFin(false);
+    }
+  }, [finTimeRange, finTargetDate]);
+
+  // Fetch shuttle stats (Phần 2)
+  const fetchShuttleAnalytics = useCallback(async () => {
+    try {
+      setIsLoadingShuttle(true);
+      const targetIso = shuttleTargetDate.toISOString();
+      const statsData = await analyticsApi.getShuttleStats(shuttleTimeRange, targetIso);
       setShuttleStats(statsData);
     } catch (err: any) {
-      console.error("Lỗi tải thống kê theo bộ lọc:", err);
+      console.error("Lỗi tải thống kê kho cầu:", err);
     } finally {
-      setIsLoadingMetrics(false);
+      setIsLoadingShuttle(false);
     }
-  }, [timeRange, targetDate]);
+  }, [shuttleTimeRange, shuttleTargetDate]);
 
   // Initial and reactive fetch
   useEffect(() => {
@@ -76,15 +92,29 @@ export const DashboardView: React.FC = () => {
   }, [fetchRealtimeAlerts, sessions, shuttles]);
 
   useEffect(() => {
-    fetchFilteredAnalytics();
-  }, [fetchFilteredAnalytics]);
+    fetchFinancialAnalytics();
+  }, [fetchFinancialAnalytics, sessions, shuttles]);
 
-  const handleNavigate = (dir: "prev" | "next") => {
-    setTargetDate((prev) => navigateDate(prev, timeRange, dir));
+  useEffect(() => {
+    fetchShuttleAnalytics();
+  }, [fetchShuttleAnalytics, sessions, shuttles]);
+
+  // Handlers for Phần 1
+  const handleNavigateFin = (dir: "prev" | "next") => {
+    setFinTargetDate((prev) => navigateDate(prev, finTimeRange, dir));
   };
 
-  const handleResetToCurrent = () => {
-    setTargetDate(new Date());
+  const handleResetFin = () => {
+    setFinTargetDate(new Date());
+  };
+
+  // Handlers for Phần 2
+  const handleNavigateShuttle = (dir: "prev" | "next") => {
+    setShuttleTargetDate((prev) => navigateDate(prev, shuttleTimeRange, dir));
+  };
+
+  const handleResetShuttle = () => {
+    setShuttleTargetDate(new Date());
   };
 
   const debtorCount = realtimeAlerts?.debtParticipants?.debtorCount || 0;
@@ -163,36 +193,77 @@ export const DashboardView: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 3: Chỉ số tài chính & Dòng tiền & Kho cầu */}
+      {/* TAB 3: Chỉ số tài chính & Phân tích kho cầu (Tách 2 phần với bộ lọc thời gian riêng) */}
       {activeSubTab === "financial" && (
-        <div className="space-y-4 pt-1 animate-in fade-in duration-200">
-          {/* Global Time Filter Bar (áp dụng cho tài chính & phân tích kho) */}
-          <TimeFilterControl
-            filter={timeRange}
-            onFilterChange={setTimeRange}
-            targetDate={targetDate}
-            onNavigate={handleNavigate}
-            onResetToCurrent={handleResetToCurrent}
-          />
+        <div className="space-y-5 pt-1 animate-in fade-in duration-200">
+          {/* PHẦN 1: CHỈ SỐ TÀI CHÍNH */}
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between px-0.5">
+              <h3 className="text-xs font-black text-slate-800 flex items-center gap-1.5 uppercase tracking-wider">
+                <span>Chỉ số tài chính</span>
+              </h3>
+            </div>
 
-          {/* Chỉ số tài chính */}
-          <FinancialMetricsGrid
-            financial={financial || undefined}
-            isLoading={isLoadingMetrics}
-          />
+            {/* Bộ lọc thời gian riêng cho Phần 1 */}
+            <TimeFilterControl
+              filter={finTimeRange}
+              onFilterChange={setFinTimeRange}
+              targetDate={finTargetDate}
+              onNavigate={handleNavigateFin}
+              onResetToCurrent={handleResetFin}
+            />
 
-          {/* Biểu đồ biến động giá vốn nhập cầu */}
-          <ShuttlePriceHistoryChart
-            data={shuttleStats?.priceHistory || []}
-            shuttleNames={shuttleStats?.shuttleNames || []}
-            isLoading={isLoadingMetrics}
-          />
+            {/* Các thẻ chỉ số tài chính */}
+            <FinancialMetricsGrid
+              financial={financial || undefined}
+              isLoading={isLoadingFin}
+              hideHeader
+            />
+          </section>
 
-          {/* Bảng phân tích lời/lỗ & tiêu thụ theo từng loại cầu */}
-          <ShuttleConsumptionTable
-            items={shuttleStats?.consumptionBreakdown || []}
-            isLoading={isLoadingMetrics}
-          />
+          {/* Đường phân cách giữa 2 phần */}
+          <div className="relative py-1">
+            <div className="absolute inset-0 flex items-center" aria-hidden="true">
+              <div className="w-full border-t border-slate-200" />
+            </div>
+            <div className="relative flex justify-center">
+              <span className="bg-slate-50 px-3 text-[11px] font-bold text-slate-400 uppercase tracking-widest">
+                Kho & Tiêu thụ cầu
+              </span>
+            </div>
+          </div>
+
+          {/* PHẦN 2: BIẾN ĐỘNG GIÁ VỐN & PHÂN TÍCH TIÊU THỤ CẦU */}
+          <section className="space-y-3">
+            <div className="flex items-center justify-between px-0.5">
+              <h3 className="text-xs font-black text-slate-800 flex items-center gap-1.5 uppercase tracking-wider">
+                <Layers className="w-4 h-4 text-teal-600" />
+                <span>Biến động giá vốn & Tiêu thụ cầu</span>
+              </h3>
+            </div>
+
+            {/* Bộ lọc thời gian riêng cho Phần 2 */}
+            <TimeFilterControl
+              filter={shuttleTimeRange}
+              onFilterChange={setShuttleTimeRange}
+              targetDate={shuttleTargetDate}
+              onNavigate={handleNavigateShuttle}
+              onResetToCurrent={handleResetShuttle}
+            />
+
+            {/* Biểu đồ biến động giá vốn nhập cầu */}
+            <ShuttlePriceHistoryChart
+              data={shuttleStats?.priceHistory || []}
+              shuttleNames={shuttleStats?.shuttleNames || []}
+              isLoading={isLoadingShuttle}
+            />
+
+            {/* Bảng phân tích lời/lỗ & tiêu thụ theo từng loại cầu */}
+            <ShuttleConsumptionTable
+              items={shuttleStats?.consumptionBreakdown || []}
+              isLoading={isLoadingShuttle}
+            />
+          </section>
         </div>
       )}
     </div>
