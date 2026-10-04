@@ -206,7 +206,7 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [sessions, setSessions] = useState<PlaySession[]>([]);
   const [isLoadingSessions, setIsLoadingSessions] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<MainTabType>('booking');
+  const [activeTab, setActiveTab] = useState<MainTabType>('dashboard');
   const [shuttleSubTab, setShuttleSubTab] = useState<ShuttleSubTabType>('list');
 
   // Modal states
@@ -321,6 +321,7 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           setEditingShuttleId('new');
         }
         break;
+      case 'dashboard':
       case 'booking':
       default:
         setIsNewSessionModalOpen(true);

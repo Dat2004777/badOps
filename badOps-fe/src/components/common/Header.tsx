@@ -14,6 +14,7 @@ export const Header: React.FC = () => {
         return 'Sân';
       case 'members':
         return 'Thành viên';
+      case 'dashboard':
       case 'booking':
       default:
         return 'Đặt lịch';

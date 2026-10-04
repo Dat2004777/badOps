@@ -5,6 +5,7 @@ import { BottomNav } from '@/components/common/BottomNav';
 import { Toast } from '@/components/ui/toast';
 
 // Modules
+import { DashboardView } from '@/modules/dashboard/DashboardView';
 import { PlaySessionsView } from '@/modules/sessions/PlaySessionsView';
 import { PlaySessionDetailModal } from '@/modules/sessions/PlaySessionDetailModal';
 import { NewPlaySessionModal } from '@/modules/sessions/NewPlaySessionModal';
@@ -26,6 +27,7 @@ const BadOpsMain: React.FC = () => {
 
       {/* Main Screens Container */}
       <main className="flex-1 overflow-y-auto overflow-x-hidden p-4 pb-24 space-y-4">
+        {activeTab === 'dashboard' && <DashboardView />}
         {activeTab === 'booking' && <PlaySessionsView />}
         {activeTab === 'shuttlecock' && <ShuttlecockView />}
         {activeTab === 'court' && <CourtsView />}
