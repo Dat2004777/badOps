@@ -135,11 +135,16 @@ export const NewPlaySessionModal: React.FC = () => {
     }
   }, [isNewSessionModalOpen, clubCourts, clubMembers]);
 
-  // Duration in hours
+  // Duration in hours (hỗ trợ qua đêm)
   const [sH, sM] = startTime.split(':').map(Number);
   const [eH, eM] = endTime.split(':').map(Number);
-  let dur = ((eH * 60 + (eM || 0)) - (sH * 60 + (sM || 0))) / 60;
-  if (isNaN(dur) || dur <= 0) dur = 1;
+  let startMinutes = (sH || 0) * 60 + (sM || 0);
+  let endMinutes = (eH || 0) * 60 + (eM || 0);
+  if (endMinutes <= startMinutes) {
+    endMinutes += 24 * 60; // Qua đêm sang ngày hôm sau
+  }
+  let dur = (endMinutes - startMinutes) / 60;
+  if (isNaN(dur) || dur <= 0) dur = 2;
 
   // Financial totals
   const totalCourtFee = selectedCourts.reduce(
