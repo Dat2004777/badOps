@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, Suspense } from "react";
 import { Calendar, AlertCircle, TrendingUp, Layers } from "lucide-react";
 import {
   TimeRangeFilter,
@@ -11,12 +11,31 @@ import { useBadOps } from "@/context/BadOpsContext";
 import { TimeFilterControl } from "./TimeFilterControl";
 import { StockAlertCard } from "./StockAlertCard";
 import { UpcomingSessionsSection } from "./UpcomingSessionsSection";
-import { DebtorsSection } from "./DebtorsSection";
 import { FinancialMetricsGrid } from "./FinancialMetricsGrid";
-import { ShuttlePriceHistoryChart } from "./ShuttlePriceHistoryChart";
-import { ShuttleConsumptionTable } from "./ShuttleConsumptionTable";
 import { navigateDate } from "./dashboardUtils";
 import { cn } from "@/lib/utils";
+
+// Lazy-loaded components to split heavy charts & tables
+const DebtorsSection = React.lazy(() =>
+  import("./DebtorsSection").then((m) => ({ default: m.DebtorsSection }))
+);
+const ShuttlePriceHistoryChart = React.lazy(() =>
+  import("./ShuttlePriceHistoryChart").then((m) => ({
+    default: m.ShuttlePriceHistoryChart,
+  }))
+);
+const ShuttleConsumptionTable = React.lazy(() =>
+  import("./ShuttleConsumptionTable").then((m) => ({
+    default: m.ShuttleConsumptionTable,
+  }))
+);
+
+const DashboardSectionLoading: React.FC = () => (
+  <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm flex flex-col items-center justify-center space-y-2">
+    <div className="w-5 h-5 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+    <span className="text-[11px] font-semibold text-slate-400">Đang tải...</span>
+  </div>
+);
 
 type DashboardSubTab = "sessions_shuttles" | "debtors" | "financial";
 
@@ -86,18 +105,24 @@ export const DashboardView: React.FC = () => {
     }
   }, [shuttleTimeRange, shuttleTargetDate]);
 
-  // Initial and reactive fetch
+  // Initial and reactive fetch for Realtime alerts (Group A)
   useEffect(() => {
     fetchRealtimeAlerts();
   }, [fetchRealtimeAlerts, sessions, shuttles]);
 
+  // Lazy-load API for Financial metrics: only when subtab is financial
   useEffect(() => {
-    fetchFinancialAnalytics();
-  }, [fetchFinancialAnalytics, sessions, shuttles]);
+    if (activeSubTab === "financial") {
+      fetchFinancialAnalytics();
+    }
+  }, [fetchFinancialAnalytics, activeSubTab, sessions, shuttles]);
 
+  // Lazy-load API for Shuttle stats: only when subtab is financial
   useEffect(() => {
-    fetchShuttleAnalytics();
-  }, [fetchShuttleAnalytics, sessions, shuttles]);
+    if (activeSubTab === "financial") {
+      fetchShuttleAnalytics();
+    }
+  }, [fetchShuttleAnalytics, activeSubTab, sessions, shuttles]);
 
   // Handlers for Phần 1
   const handleNavigateFin = (dir: "prev" | "next") => {
@@ -189,7 +214,9 @@ export const DashboardView: React.FC = () => {
       {/* TAB 2: Công nợ thành viên */}
       {activeSubTab === "debtors" && (
         <div className="space-y-4 pt-1 animate-in fade-in duration-200">
-          <DebtorsSection debtorsData={realtimeAlerts?.debtParticipants} />
+          <Suspense fallback={<DashboardSectionLoading />}>
+            <DebtorsSection debtorsData={realtimeAlerts?.debtParticipants} />
+          </Suspense>
         </div>
       )}
 
@@ -252,17 +279,21 @@ export const DashboardView: React.FC = () => {
             />
 
             {/* Biểu đồ biến động giá vốn nhập cầu */}
-            <ShuttlePriceHistoryChart
-              data={shuttleStats?.priceHistory || []}
-              shuttleNames={shuttleStats?.shuttleNames || []}
-              isLoading={isLoadingShuttle}
-            />
+            <Suspense fallback={<DashboardSectionLoading />}>
+              <ShuttlePriceHistoryChart
+                data={shuttleStats?.priceHistory || []}
+                shuttleNames={shuttleStats?.shuttleNames || []}
+                isLoading={isLoadingShuttle}
+              />
+            </Suspense>
 
             {/* Bảng phân tích lời/lỗ & tiêu thụ theo từng loại cầu */}
-            <ShuttleConsumptionTable
-              items={shuttleStats?.consumptionBreakdown || []}
-              isLoading={isLoadingShuttle}
-            />
+            <Suspense fallback={<DashboardSectionLoading />}>
+              <ShuttleConsumptionTable
+                items={shuttleStats?.consumptionBreakdown || []}
+                isLoading={isLoadingShuttle}
+              />
+            </Suspense>
           </section>
         </div>
       )}
