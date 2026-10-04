@@ -10,29 +10,30 @@ interface UpcomingSessionsSectionProps {
 
 export const UpcomingSessionsSection: React.FC<UpcomingSessionsSectionProps> = ({ sessions }) => {
   const { openNewSessionModal } = useBadOps();
+  const activeSessions = sessions.filter((s) => s.status !== 'CANCELLED');
 
   return (
     <div className="space-y-2.5">
       <div className="flex items-center justify-between mb-1">
         <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
           <Calendar className="w-3.5 h-3.5 text-slate-400" />
-          <span>Phiên chơi sắp tới</span>
+          <span>Phiên Đánh Cầu Sắp Tới</span>
         </h4>
         <span className="text-[11px] text-slate-400 font-medium">
-          {sessions.length} phiên
+          {activeSessions.length} phiên
         </span>
       </div>
 
-      {sessions.length > 0 ? (
+      {activeSessions.length > 0 ? (
         <div className="space-y-3">
-          {sessions.map((session) => (
+          {activeSessions.map((session) => (
             <PlaySessionCard key={session.id} session={session} />
           ))}
         </div>
       ) : (
         <div className="bg-white rounded-2xl p-4 border border-dashed border-slate-300 text-center space-y-2">
           <p className="text-xs text-slate-500 font-medium">
-            Không có phiên đánh cầu nào được lên lịch sắp tới.
+            Không có phiên đánh cầu nào trong 3 ngày tới.
           </p>
           <button
             onClick={openNewSessionModal}

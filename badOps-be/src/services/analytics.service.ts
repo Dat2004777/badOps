@@ -173,7 +173,7 @@ export const analyticsService = {
       })),
     };
 
-    // 1.2 Các phiên đánh cầu sắp tới trong 3 ngày (từ startOfToday đến T+3)
+    // 1.2 Các phiên đánh cầu từ hôm nay đến 3 ngày tới (loại trừ CANCELLED)
     const rawSessions = await prisma.playSession.findMany({
       where: {
         startTime: {
