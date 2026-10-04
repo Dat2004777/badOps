@@ -95,7 +95,7 @@ export const DebtorsSection: React.FC<DebtorsSectionProps> = ({ debtorsData }) =
           <DialogHeader onClose={() => setSelectedDebtor(null)}>
             <h3 className="text-sm font-black flex items-center gap-2 text-slate-900">
               <QrCode className="w-4 h-4 text-brand-600" />
-              <span>Thu Tiền / QR Thanh Toán</span>
+              <span>Thu Tiền</span>
             </h3>
           </DialogHeader>
 
@@ -107,25 +107,6 @@ export const DebtorsSection: React.FC<DebtorsSectionProps> = ({ debtorsData }) =
               </h3>
               <p className="text-lg font-black text-rose-600">
                 {formatVND(selectedDebtor.totalDebt)}
-              </p>
-            </div>
-
-            {/* Quick VietQR Code */}
-            <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-sm flex flex-col items-center justify-center space-y-2">
-              <p className="text-[11px] font-bold text-slate-700">Mã QR Thanh Toán Nhanh</p>
-              <img
-                src={`https://img.vietqr.io/image/MB-0987654321-compact2.png?amount=${selectedDebtor.totalDebt}&addInfo=${encodeURIComponent(
-                  `badOps ${selectedDebtor.fullName}`
-                )}`}
-                alt="QR Thanh Toán"
-                className="w-44 h-44 object-contain rounded-lg border border-slate-200 p-1"
-                onError={(e) => {
-                  // Fallback if image fails to load
-                  (e.target as HTMLImageElement).style.display = 'none';
-                }}
-              />
-              <p className="text-[10px] text-slate-400 text-center">
-                Quét mã ngân hàng để chuyển khoản đúng số tiền nợ
               </p>
             </div>
 
@@ -142,9 +123,6 @@ export const DebtorsSection: React.FC<DebtorsSectionProps> = ({ debtorsData }) =
                     <div>
                       <span className="font-bold text-slate-800">
                         {formatDateOnly(s.startTime)}
-                      </span>
-                      <span className="ml-1 text-[10px] text-slate-400">
-                        (Session #{s.sessionId})
                       </span>
                     </div>
                     <div className="flex items-center gap-1.5">

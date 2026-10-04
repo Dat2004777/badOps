@@ -37,7 +37,6 @@ export const ShuttlePriceHistoryChart: React.FC<ShuttlePriceHistoryChartProps> =
       <div className="flex items-center justify-between">
         <div>
           <h4 className="text-xs font-bold text-slate-800 flex items-center gap-1.5 uppercase tracking-wider">
-            <TrendingUp className="w-4 h-4 text-brand-600" />
             <span>Biến động giá vốn nhập cầu</span>
           </h4>
           <p className="text-[11px] text-slate-400 font-medium">
