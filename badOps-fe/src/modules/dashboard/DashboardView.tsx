@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { Calendar, AlertCircle, TrendingUp, DollarSign, Layers } from "lucide-react";
+import { Calendar, AlertCircle, TrendingUp, Layers } from "lucide-react";
 import {
   TimeRangeFilter,
   RealtimeAlertsData,
