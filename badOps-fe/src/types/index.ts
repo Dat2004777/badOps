@@ -70,6 +70,7 @@ export interface SessionMemberItem {
   amount: number;
   note?: string;
   isPaid: boolean;
+  isManual?: boolean;
 }
 
 export interface PlaySession {

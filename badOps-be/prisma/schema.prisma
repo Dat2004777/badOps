@@ -103,6 +103,7 @@ model PlaySessionMember {
   playSessionId Int      @map("play_session_id")
   memberId      Int      @map("member_id")
   amount        Int      @default(0) @map("amount") // Tiền chia cho từng người
+  isManual      Boolean  @default(false) @map("is_manual") // Đã can thiệp chỉnh sửa tiền tay
   note          String?  @map("note") // Ghi chú (vd: đi muộn 30p, bao nước...)
   isPaid        Boolean  @default(false) @map("is_paid") // Đã trả tiền chưa
 
