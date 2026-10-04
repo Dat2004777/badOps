@@ -2,219 +2,545 @@ import { Prisma } from "@prisma/client";
 import prisma from "../config/prisma";
 
 // ==========================================
-// PRISMA SELECT DEFINITIONS
+// DATE RANGE HELPER
 // ==========================================
-const sessionAnalyticsSelect = Prisma.validator<Prisma.PlaySessionSelect>()({
+export type TimeRangeType = "day" | "week" | "month" | "year" | "all";
+
+export function getDateRange(
+  timeRange: string = "month",
+  targetDateStr?: string
+): { startDate?: Date; endDate?: Date } {
+  if (timeRange === "all") {
+    return {};
+  }
+
+  const base = targetDateStr ? new Date(targetDateStr) : new Date();
+  const target = isNaN(base.getTime()) ? new Date() : base;
+
+  const year = target.getFullYear();
+  const month = target.getMonth();
+  const date = target.getDate();
+
+  if (timeRange === "day") {
+    const startDate = new Date(year, month, date, 0, 0, 0, 0);
+    const endDate = new Date(year, month, date, 23, 59, 59, 999);
+    return { startDate, endDate };
+  }
+
+  if (timeRange === "week") {
+    // Thứ 2 đến Chủ Nhật của tuần chứa targetDate
+    const day = target.getDay(); // 0 is Sunday, 1 is Monday, ...
+    const diffToMonday = day === 0 ? -6 : 1 - day;
+    const monday = new Date(year, month, date + diffToMonday, 0, 0, 0, 0);
+    const sunday = new Date(
+      monday.getFullYear(),
+      monday.getMonth(),
+      monday.getDate() + 6,
+      23,
+      59,
+      59,
+      999
+    );
+    return { startDate: monday, endDate: sunday };
+  }
+
+  if (timeRange === "month") {
+    const startDate = new Date(year, month, 1, 0, 0, 0, 0);
+    const endDate = new Date(year, month + 1, 0, 23, 59, 59, 999);
+    return { startDate, endDate };
+  }
+
+  if (timeRange === "year") {
+    const startDate = new Date(year, 0, 1, 0, 0, 0, 0);
+    const endDate = new Date(year, 11, 31, 23, 59, 59, 999);
+    return { startDate, endDate };
+  }
+
+  // Fallback month
+  const startDate = new Date(year, month, 1, 0, 0, 0, 0);
+  const endDate = new Date(year, month + 1, 0, 23, 59, 59, 999);
+  return { startDate, endDate };
+}
+
+// PRISMA SELECT DEFINITIONS
+const playSessionDetailedSelect = {
   id: true,
   startTime: true,
-  grandTotal: true,
+  endTime: true,
+  totalCourtFee: true,
   totalShuttlecockFee: true,
+  totalServiceFee: true,
+  grandTotal: true,
+  note: true,
+  status: true,
+  createdAt: true,
+  courts: {
+    select: {
+      id: true,
+      courtId: true,
+      pricePerHour: true,
+      totalCourtFee: true,
+      court: {
+        select: {
+          id: true,
+          courtName: true,
+          pricePerHour: true,
+        },
+      },
+    },
+  },
+  members: {
+    select: {
+      id: true,
+      memberId: true,
+      amount: true,
+      isManual: true,
+      note: true,
+      isPaid: true,
+      member: {
+        select: {
+          id: true,
+          fullName: true,
+        },
+      },
+    },
+  },
   shuttlesUsed: {
     select: {
+      id: true,
+      shuttleId: true,
       quantity: true,
       pricePerPiece: true,
       totalPrice: true,
       shuttle: {
         select: {
+          id: true,
           shuttleName: true,
           pieceCostPrice: true,
+          pieceSellPrice: true,
         },
       },
     },
   },
-});
-
-const receiptAnalyticsSelect = Prisma.validator<Prisma.ShuttleReceiptSelect>()({
-  id: true,
-  importDate: true,
-  tubePrice: true,
-  pieceCost: true,
-  tubeQuantity: true,
-  shuttle: {
-    select: {
-      shuttleName: true,
-    },
-  },
-});
-
-// Helper định dạng nhãn thời gian cho biểu đồ
-type PeriodType = "day" | "week" | "month" | "year";
-
-const getTimeBucket = (date: Date, period: PeriodType): string => {
-  const d = new Date(date);
-  if (period === "day") {
-    // DD/MM
-    return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
-  }
-  if (period === "week") {
-    // Tuần W - YYYY
-    const firstDayOfYear = new Date(d.getFullYear(), 0, 1);
-    const pastDaysOfYear = (d.getTime() - firstDayOfYear.getTime()) / 86400000;
-    const weekNumber = Math.ceil((pastDaysOfYear + firstDayOfYear.getDay() + 1) / 7);
-    return `T${weekNumber}/${d.getFullYear()}`;
-  }
-  if (period === "month") {
-    // MM/YYYY
-    return `${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
-  }
-  // YYYY
-  return `${d.getFullYear()}`;
-};
-
-const getStartDateForPeriod = (period: PeriodType): Date => {
-  const now = new Date();
-  if (period === "day") {
-    return new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6, 0, 0, 0, 0); // 7 ngày qua
-  }
-  if (period === "week") {
-    return new Date(now.getFullYear(), now.getMonth(), now.getDate() - 28, 0, 0, 0, 0); // 4 tuần qua
-  }
-  if (period === "month") {
-    return new Date(now.getFullYear(), now.getMonth() - 11, 1, 0, 0, 0, 0); // 12 tháng qua
-  }
-  return new Date(now.getFullYear() - 4, 0, 1, 0, 0, 0, 0); // 5 năm qua
-};
+} as const;
 
 // ==========================================
 // ANALYTICS SERVICE
 // ==========================================
 export const analyticsService = {
-  // 1. THỐNG KÊ TÀI CHÍNH & DÒNG TIỀN (KPIs + Biểu đồ theo period)
-  getFinancialAnalytics: async (period: PeriodType = "month") => {
-    const startDate = getStartDateForPeriod(period);
+  // 1. REALTIME ALERTS (Nhóm A - Realtime: Tồn kho, Session 3 ngày tới, Thành viên nợ)
+  getRealtimeAlerts: async () => {
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+    const endOf3DaysAhead = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() + 3,
+      23,
+      59,
+      59,
+      999
+    );
 
-    const completedSessions = await prisma.playSession.findMany({
+    // 1.1 Khối Tồn kho cầu (Stock Summary)
+    const shuttles = await prisma.shuttle.findMany({
+      where: { isDeleted: false },
+      orderBy: { id: "asc" },
+    });
+
+    const totalPieces = shuttles.reduce((sum, s) => sum + (s.remainingQuantity || 0), 0);
+    const totalTubes = Number((totalPieces / 12).toFixed(1));
+    let alertLevel: "normal" | "warning" | "danger" = "normal";
+    if (totalPieces <= 12) {
+      alertLevel = "danger";
+    } else if (totalPieces <= 24) {
+      alertLevel = "warning";
+    }
+    const lowStockCount = shuttles.filter((s) => s.remainingQuantity <= 24).length;
+
+    const stockSummary = {
+      totalPieces,
+      totalTubes,
+      alertLevel,
+      lowStockCount,
+      shuttles: shuttles.map((s) => ({
+        id: s.id,
+        shuttleName: s.shuttleName,
+        remainingQuantity: s.remainingQuantity,
+        piecesPerTube: s.piecesPerTube,
+        pieceCostPrice: s.pieceCostPrice,
+        pieceSellPrice: s.pieceSellPrice,
+      })),
+    };
+
+    // 1.2 Các phiên đánh cầu sắp tới trong 3 ngày (từ startOfToday đến T+3)
+    const rawSessions = await prisma.playSession.findMany({
       where: {
-        status: "COMPLETED",
-        startTime: { gte: startDate },
+        startTime: {
+          gte: startOfToday,
+          lte: endOf3DaysAhead,
+        },
+        status: { not: "CANCELLED" },
       },
-      select: sessionAnalyticsSelect,
+      select: playSessionDetailedSelect,
       orderBy: { startTime: "asc" },
     });
 
-    let totalCompletedSessionsRevenue = 0;
-    let totalShuttleRevenue = 0;
-    let totalShuttleCost = 0;
+    const upcomingSessions = rawSessions.map((s) => ({
+      id: s.id,
+      startTime: s.startTime.toISOString(),
+      endTime: s.endTime.toISOString(),
+      totalCourtFee: s.totalCourtFee,
+      totalShuttlecockFee: s.totalShuttlecockFee,
+      totalServiceFee: s.totalServiceFee,
+      grandTotal: s.grandTotal,
+      note: s.note || "",
+      status: s.status,
+      createdAt: s.createdAt.toISOString(),
+      courts: s.courts.map((c) => ({
+        id: c.id,
+        courtId: c.court?.id ?? c.courtId,
+        courtName: c.court?.courtName ?? `Sân #${c.courtId}`,
+        pricePerHour: c.pricePerHour,
+        totalCourtFee: c.totalCourtFee,
+      })),
+      shuttlesUsed: s.shuttlesUsed.map((su) => ({
+        id: su.id,
+        shuttleId: su.shuttle?.id ?? su.shuttleId,
+        shuttleName: su.shuttle?.shuttleName ?? `Cầu #${su.shuttleId}`,
+        quantity: su.quantity,
+        pricePerPiece: su.pricePerPiece,
+        totalPrice: su.totalPrice,
+      })),
+      members: s.members.map((m) => ({
+        id: m.id,
+        memberId: m.member?.id ?? m.memberId,
+        fullName: m.member?.fullName ?? `Khách #${m.id}`,
+        amount: m.amount,
+        note: m.note || "",
+        isPaid: Boolean(m.isPaid),
+        isManual: Boolean(m.isManual),
+      })),
+    }));
 
-    // Map để gom dữ liệu theo time bucket phục vụ biểu đồ
-    const timelineMap = new Map<
-      string,
+    // 1.3 Danh sách thành viên còn nợ tiền (Debt Tracker)
+    // Điều kiện: session.status IN ['WAITING_PAYMENT', 'COMPLETED'] AND isPaid = false AND allocatedAmount > 0
+    const unpaidMembers = await prisma.playSessionMember.findMany({
+      where: {
+        isPaid: false,
+        amount: { gt: 0 },
+        playSession: {
+          status: { in: ["WAITING_PAYMENT", "COMPLETED"] },
+        },
+      },
+      include: {
+        member: true,
+        playSession: {
+          select: {
+            id: true,
+            startTime: true,
+            endTime: true,
+            status: true,
+            grandTotal: true,
+          },
+        },
+      },
+      orderBy: {
+        playSession: { startTime: "desc" },
+      },
+    });
+
+    const debtorMap = new Map<
+      number,
       {
-        timeLabel: string;
-        sessionRevenue: number;
-        shuttleRevenue: number;
-        shuttleCost: number;
-        grossProfit: number;
+        memberId: number;
+        fullName: string;
+        totalDebt: number;
+        unpaidCount: number;
+        sessions: Array<{
+          sessionId: number;
+          sessionMemberId: number;
+          startTime: string;
+          endTime: string;
+          amount: number;
+          status: string;
+          note?: string | null;
+        }>;
       }
     >();
 
-    completedSessions.forEach((session) => {
-      totalCompletedSessionsRevenue += session.grandTotal;
+    let totalDebtAmount = 0;
+    unpaidMembers.forEach((item) => {
+      const mId = item.member.id;
+      totalDebtAmount += item.amount;
 
-      let sessionCost = 0;
-      let sessionRevenue = 0;
-
-      session.shuttlesUsed.forEach((su) => {
-        const qty = su.quantity;
-        const sellPrice = su.pricePerPiece;
-        const costPrice = su.shuttle.pieceCostPrice || 0;
-
-        const rev = qty * sellPrice;
-        const cost = qty * costPrice;
-
-        sessionRevenue += rev;
-        sessionCost += cost;
-
-        totalShuttleRevenue += rev;
-        totalShuttleCost += cost;
-      });
-
-      const bucket = getTimeBucket(session.startTime, period);
-      const existing = timelineMap.get(bucket) || {
-        timeLabel: bucket,
-        sessionRevenue: 0,
-        shuttleRevenue: 0,
-        shuttleCost: 0,
-        grossProfit: 0,
+      const current = debtorMap.get(mId) || {
+        memberId: mId,
+        fullName: item.member.fullName,
+        totalDebt: 0,
+        unpaidCount: 0,
+        sessions: [],
       };
 
-      existing.sessionRevenue += session.grandTotal;
-      existing.shuttleRevenue += sessionRevenue;
-      existing.shuttleCost += sessionCost;
-      existing.grossProfit += sessionRevenue - sessionCost;
+      current.totalDebt += item.amount;
+      current.unpaidCount += 1;
+      current.sessions.push({
+        sessionId: item.playSession.id,
+        sessionMemberId: item.id,
+        startTime: item.playSession.startTime.toISOString(),
+        endTime: item.playSession.endTime.toISOString(),
+        amount: item.amount,
+        status: item.playSession.status,
+        note: item.note,
+      });
 
-      timelineMap.set(bucket, existing);
+      debtorMap.set(mId, current);
     });
 
-    const totalGrossProfit = totalShuttleRevenue - totalShuttleCost;
+    const debtorList = Array.from(debtorMap.values()).sort((a, b) => b.totalDebt - a.totalDebt);
+
+    const debtParticipants = {
+      totalDebtAmount,
+      debtorCount: debtorList.length,
+      debtors: debtorList,
+    };
 
     return {
-      kpis: {
-        totalCompletedSessionsRevenue, // Tổng tiền các buổi chơi COMPLETED
-        totalShuttleFee: totalShuttleRevenue, // Tiền cầu tiêu thụ
-        totalShuttleRevenue, // Tổng thu bán cầu
-        totalShuttleCost, // Tổng tiền chi vốn cầu
-        totalGrossProfit, // Lãi gộp chênh lệch tiền cầu
-      },
-      chart: Array.from(timelineMap.values()),
+      stockSummary,
+      upcomingSessions,
+      debtParticipants,
     };
   },
 
-  // 2. THỐNG KÊ KHO CẦU & TIÊU THỤ (Tốc độ tiêu hao + Biến động giá nhập)
-  getShuttleConsumptionAnalytics: async () => {
-    const [completedSessions, receipts] = await Promise.all([
-      prisma.playSession.findMany({
-        where: { status: "COMPLETED" },
-        select: {
-          id: true,
-          shuttlesUsed: {
-            select: {
-              quantity: true,
-            },
+  // 2. FINANCIAL SUMMARY (Nhóm B - Chỉ số Tài chính & Dòng tiền)
+  getFinancialSummary: async (timeRange: string = "month", targetDateStr?: string) => {
+    const { startDate, endDate } = getDateRange(timeRange, targetDateStr);
+
+    const sessionWhere: Prisma.PlaySessionWhereInput = {
+      status: { not: "CANCELLED" },
+    };
+
+    if (startDate && endDate) {
+      sessionWhere.startTime = {
+        gte: startDate,
+        lte: endDate,
+      };
+    }
+
+    const sessions = await prisma.playSession.findMany({
+      where: sessionWhere,
+      include: {
+        shuttlesUsed: {
+          include: {
+            shuttle: true,
           },
         },
-      }),
-
-      prisma.shuttleReceipt.findMany({
-        select: receiptAnalyticsSelect,
-        orderBy: { importDate: "asc" },
-      }),
-    ]);
-
-    // Tính tốc độ tiêu hao
-    let totalPiecesUsed = 0;
-    completedSessions.forEach((s) => {
-      s.shuttlesUsed.forEach((item) => {
-        totalPiecesUsed += item.quantity;
-      });
+      },
+      orderBy: { startTime: "asc" },
     });
 
-    const averageShuttlesPerSession =
-      completedSessions.length > 0
-        ? Number((totalPiecesUsed / completedSessions.length).toFixed(1))
-        : 0;
+    let totalCompletedCost = 0;
+    let completedSessionsCount = 0;
+    let totalShuttleRevenue = 0;
+    let totalShuttleCost = 0;
+    let totalCourtFee = 0;
+    let totalPiecesUsed = 0;
 
-    // Chuẩn hóa dữ liệu biểu đồ biến động giá từng đợt nhập
-    const priceHistoryChart = receipts.map((r) => {
+    sessions.forEach((session) => {
+      if (session.status === "COMPLETED") {
+        totalCompletedCost += session.grandTotal;
+        completedSessionsCount += 1;
+      }
+      totalCourtFee += session.totalCourtFee;
+
+      // Tính tiền cầu phát sinh trong các buổi đã chơi/đang thu tiền/đã chốt
+      if (["COMPLETED", "WAITING_PAYMENT", "IN_PROGRESS"].includes(session.status)) {
+        session.shuttlesUsed.forEach((su) => {
+          const qty = su.quantity;
+          const sellPrice = su.pricePerPiece;
+          const costPrice = su.shuttle.pieceCostPrice || 0;
+
+          totalPiecesUsed += qty;
+          totalShuttleRevenue += qty * sellPrice;
+          totalShuttleCost += qty * costPrice;
+        });
+      }
+    });
+
+    const grossShuttleProfit = totalShuttleRevenue - totalShuttleCost;
+
+    return {
+      totalCompletedCost,
+      totalShuttleRevenue,
+      grossShuttleProfit,
+      totalShuttleCost,
+      totalCourtFee,
+      totalPiecesUsed,
+      completedSessionsCount,
+      timeRange,
+      startDate: startDate ? startDate.toISOString() : null,
+      endDate: endDate ? endDate.toISOString() : null,
+    };
+  },
+
+  // 3. SHUTTLE STATS & CONSUMPTION (Nhóm C - Biểu đồ giá nhập & Bảng phân tích tiêu thụ)
+  getShuttleStats: async (timeRange: string = "month", targetDateStr?: string) => {
+    const { startDate, endDate } = getDateRange(timeRange, targetDateStr);
+
+    // 3.1 Nguồn phiếu nhập kho ShuttleReceipt
+    const receiptWhere: Prisma.ShuttleReceiptWhereInput = {};
+    if (startDate && endDate) {
+      receiptWhere.importDate = {
+        gte: startDate,
+        lte: endDate,
+      };
+    }
+
+    const receipts = await prisma.shuttleReceipt.findMany({
+      where: receiptWhere,
+      include: {
+        shuttle: true,
+      },
+      orderBy: { importDate: "asc" },
+    });
+
+    // Gom nhóm biểu đồ biến động giá vốn:
+    // Nếu chọn 'all' hoặc 'year': gom nhóm theo từng tháng (MM/YYYY)
+    // Nếu chọn 'day', 'week', 'month': gom nhóm theo ngày (DD/MM)
+    const isMonthlyGroup = timeRange === "all" || timeRange === "year";
+    const dateMap = new Map<
+      string,
+      {
+        date: string;
+        timestamp: number;
+        counts: Record<string, { totalCost: number; count: number; tubePrice: number }>;
+      }
+    >();
+
+    const shuttleNameSet = new Set<string>();
+
+    receipts.forEach((r) => {
+      const sName = r.shuttle.shuttleName;
+      shuttleNameSet.add(sName);
+
       const d = new Date(r.importDate);
-      const dateLabel = `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+      const key = isMonthlyGroup
+        ? `${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`
+        : `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
+
+      if (!dateMap.has(key)) {
+        dateMap.set(key, {
+          date: key,
+          timestamp: d.getTime(),
+          counts: {},
+        });
+      }
+
+      const point = dateMap.get(key)!;
+      if (!point.counts[sName]) {
+        point.counts[sName] = { totalCost: 0, count: 0, tubePrice: 0 };
+      }
+
+      point.counts[sName].totalCost += r.pieceCost;
+      point.counts[sName].tubePrice += r.tubePrice;
+      point.counts[sName].count += 1;
+    });
+
+    const priceHistory = Array.from(dateMap.values())
+      .sort((a, b) => a.timestamp - b.timestamp)
+      .map((point) => {
+        const row: Record<string, any> = { date: point.date };
+        for (const sName of Object.keys(point.counts)) {
+          const item = point.counts[sName];
+          row[sName] = Math.round(item.totalCost / item.count);
+        }
+        return row;
+      });
+
+    const shuttleNames = Array.from(shuttleNameSet);
+
+    // 3.2 Bảng phân tích lời/lỗ & tiêu thụ theo từng loại cầu
+    const shuttles = await prisma.shuttle.findMany({
+      where: { isDeleted: false },
+      orderBy: { id: "asc" },
+    });
+
+    const sessionShuttles = await prisma.sessionShuttle.findMany({
+      where: {
+        playSession: {
+          status: { in: ["COMPLETED", "WAITING_PAYMENT", "IN_PROGRESS"] },
+          ...(startDate && endDate
+            ? {
+                startTime: {
+                  gte: startDate,
+                  lte: endDate,
+                },
+              }
+            : {}),
+        },
+      },
+      include: {
+        shuttle: true,
+      },
+    });
+
+    const usageMap = new Map<number, { totalUsed: number; revenue: number; cost: number }>();
+    sessionShuttles.forEach((su) => {
+      const current = usageMap.get(su.shuttleId) || { totalUsed: 0, revenue: 0, cost: 0 };
+      const costPrice = su.shuttle.pieceCostPrice || 0;
+
+      current.totalUsed += su.quantity;
+      current.revenue += su.totalPrice;
+      current.cost += su.quantity * costPrice;
+
+      usageMap.set(su.shuttleId, current);
+    });
+
+    const consumptionBreakdown = shuttles.map((s) => {
+      const usage = usageMap.get(s.id) || { totalUsed: 0, revenue: 0, cost: 0 };
+      const revenue = usage.revenue;
+      const cost = usage.cost;
+      const grossProfit = revenue - cost;
+
       return {
-        id: r.id,
-        date: dateLabel,
-        shuttleName: r.shuttle.shuttleName,
-        tubePrice: r.tubePrice,
-        pieceCost: r.pieceCost,
-        tubeQuantity: r.tubeQuantity,
+        shuttleId: s.id,
+        shuttleName: s.shuttleName,
+        remainingQuantity: s.remainingQuantity,
+        piecesPerTube: s.piecesPerTube,
+        currentPieceCost: s.pieceCostPrice || 0,
+        currentPieceSellPrice: s.pieceSellPrice || 0,
+        totalUsed: usage.totalUsed,
+        revenue,
+        cost,
+        grossProfit,
       };
     });
 
     return {
-      consumptionRate: {
-        totalCompletedSessions: completedSessions.length,
-        totalPiecesUsed,
-        averageShuttlesPerSession, // Trung bình 1 buổi hết bao nhiêu quả
-      },
-      priceHistoryChart, // Dữ liệu biểu đồ biến động giá nhập qua receipts
+      priceHistory,
+      shuttleNames,
+      consumptionBreakdown,
+      rawReceipts: receipts.map((r) => ({
+        id: r.id,
+        importDate: r.importDate.toISOString(),
+        shuttleName: r.shuttle.shuttleName,
+        pieceCost: r.pieceCost,
+        tubePrice: r.tubePrice,
+        tubeQuantity: r.tubeQuantity,
+        totalAmount: r.totalAmount,
+      })),
+      timeRange,
+      startDate: startDate ? startDate.toISOString() : null,
+      endDate: endDate ? endDate.toISOString() : null,
     };
+  },
+
+  // Backward-compatible methods
+  getFinancialAnalytics: async (period: any = "month") => {
+    return analyticsService.getFinancialSummary(period);
+  },
+
+  getShuttleConsumptionAnalytics: async () => {
+    return analyticsService.getShuttleStats("month");
   },
 };
