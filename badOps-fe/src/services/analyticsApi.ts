@@ -8,8 +8,14 @@ import {
 import { mapBackendPlaySession } from './playSessionApi';
 
 export const analyticsApi = {
-  getRealtimeAlerts: async (): Promise<RealtimeAlertsData> => {
-    const res = await apiClient.get<RealtimeAlertsData>('/analytics/realtime-alerts');
+  getRealtimeAlerts: async (options?: {
+    debtorPage?: number;
+    debtorLimit?: number;
+  }): Promise<RealtimeAlertsData> => {
+    const params: Record<string, any> = {};
+    if (options?.debtorPage) params.debtorPage = options.debtorPage;
+    if (options?.debtorLimit) params.debtorLimit = options.debtorLimit;
+    const res = await apiClient.get<RealtimeAlertsData>('/analytics/realtime-alerts', { params });
     const raw = res.data;
     return {
       stockSummary: raw.stockSummary,
@@ -20,6 +26,19 @@ export const analyticsApi = {
         debtors: [],
       },
     };
+  },
+
+  getDebtors: async (
+    page: number = 1,
+    limit: number = 10
+  ): Promise<{
+    totalDebtAmount: number;
+    debtorCount: number;
+    debtors: any[];
+    pagination: any;
+  }> => {
+    const res = await apiClient.get<any>('/analytics/debtors', { params: { page, limit } });
+    return res.data;
   },
 
   getFinancialSummary: async (

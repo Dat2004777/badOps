@@ -2,21 +2,36 @@ import React, { useState } from 'react';
 import { LayoutGrid } from 'lucide-react';
 import { useBadOps } from '@/context/BadOpsContext';
 import { SearchInput } from '@/components/common/SearchInput';
+import { Pagination } from '@/components/common/Pagination';
 import { formatVND } from '@/utils/formatters';
 
 export const CourtsView: React.FC = () => {
   const { courts, openCourtModal, isLoadingCourts } = useBadOps();
   const [searchTerm, setSearchTerm] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+
+  const PAGE_SIZE = 10;
+
+  const handleSearchChange = (val: string) => {
+    setSearchTerm(val);
+    setCurrentPage(1);
+  };
 
   const filteredCourts = courts.filter((c) =>
     c.courtName.toLowerCase().includes(searchTerm.toLowerCase().trim())
+  );
+
+  const totalPages = Math.ceil(filteredCourts.length / PAGE_SIZE) || 1;
+  const paginatedCourts = filteredCourts.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE
   );
 
   return (
     <section className="space-y-4">
       <SearchInput
         value={searchTerm}
-        onChange={setSearchTerm}
+        onChange={handleSearchChange}
         placeholder="Tìm kiếm tên sân..."
       />
 
@@ -49,7 +64,7 @@ export const CourtsView: React.FC = () => {
           </div>
         ) : (
           <div className="space-y-2">
-            {filteredCourts.map((court) => (
+            {paginatedCourts.map((court) => (
               <div
                 key={court.id}
                 onClick={() => openCourtModal(court.id)}
@@ -63,6 +78,16 @@ export const CourtsView: React.FC = () => {
                 </span>
               </div>
             ))}
+
+            {/* Pagination: 10 courts / page */}
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              onPageChange={setCurrentPage}
+              totalItems={filteredCourts.length}
+              pageSize={PAGE_SIZE}
+              itemName="sân"
+            />
           </div>
         )}
       </div>

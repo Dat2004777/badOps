@@ -13,6 +13,9 @@ router.get("/financial-summary", analyticsController.getFinancialSummary);
 // 3. GET /api/analytics/shuttle-stats?timeRange=month&targetDate=2026-10-04
 router.get("/shuttle-stats", analyticsController.getShuttleStats);
 
+// 4. GET /api/analytics/debtors?page=1&limit=10
+router.get("/debtors", analyticsController.getDebtors);
+
 // Backward-compatible endpoints:
 router.get("/financial", analyticsController.getFinancial);
 router.get("/consumption", analyticsController.getConsumption);

@@ -81,9 +81,33 @@ export function mapBackendPlaySession(raw: any): PlaySession {
 }
 
 export const playSessionApi = {
-  getAll: async (): Promise<PlaySession[]> => {
-    const res = await apiClient.get<any[]>('/play-sessions');
-    return (res.data || []).map(mapBackendPlaySession);
+  getAll: async (params?: { page?: number; limit?: number }): Promise<PlaySession[]> => {
+    const res = await apiClient.get<any>('/play-sessions', { params });
+    const list = Array.isArray(res.data) ? res.data : (res.data?.data || []);
+    return list.map(mapBackendPlaySession);
+  },
+
+  getPaginated: async (
+    page: number = 1,
+    limit: number = 5
+  ): Promise<{ data: PlaySession[]; pagination: any }> => {
+    const res = await apiClient.get<any>('/play-sessions', { params: { page, limit } });
+    if (res.data && Array.isArray(res.data.data)) {
+      return {
+        data: res.data.data.map(mapBackendPlaySession),
+        pagination: res.data.pagination,
+      };
+    }
+    const list = (Array.isArray(res.data) ? res.data : []).map(mapBackendPlaySession);
+    return {
+      data: list,
+      pagination: {
+        page,
+        limit,
+        total: list.length,
+        totalPages: Math.ceil(list.length / limit) || 1,
+      },
+    };
   },
 
   getById: async (id: number): Promise<PlaySession> => {

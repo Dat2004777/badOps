@@ -2,12 +2,21 @@ import React, { useState } from 'react';
 import { Calendar, ReceiptText, Loader2 } from 'lucide-react';
 import { useBadOps } from '@/context/BadOpsContext';
 import { SearchInput } from '@/components/common/SearchInput';
+import { Pagination } from '@/components/common/Pagination';
 import { formatVND, formatDateOnly } from '@/utils/formatters';
 import { ShuttleReceipt } from '@/types';
+
+const PAGE_SIZE = 5;
 
 export const ShuttleReceiptsSubscreen: React.FC = () => {
   const { receipts, shuttles, isLoadingReceipts } = useBadOps();
   const [searchTerm, setSearchTerm] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+
+  const handleSearchChange = (val: string) => {
+    setSearchTerm(val);
+    setCurrentPage(1);
+  };
 
   const getShuttleName = (receipt: ShuttleReceipt) => {
     if (receipt.shuttleName) return receipt.shuttleName;
@@ -23,11 +32,17 @@ export const ShuttleReceiptsSubscreen: React.FC = () => {
     return nameMatch || dateFormatted.includes(term) || rawDate.includes(term);
   });
 
+  const totalPages = Math.ceil(filteredReceipts.length / PAGE_SIZE) || 1;
+  const paginatedReceipts = filteredReceipts.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE
+  );
+
   return (
     <div className="space-y-3">
       <SearchInput
         value={searchTerm}
-        onChange={setSearchTerm}
+        onChange={handleSearchChange}
         placeholder="Tìm theo loại cầu, ngày..."
       />
 
@@ -61,7 +76,7 @@ export const ShuttleReceiptsSubscreen: React.FC = () => {
         </div>
       ) : (
         <div className="space-y-3">
-          {filteredReceipts.map((receipt) => {
+          {paginatedReceipts.map((receipt) => {
             const matchedShuttle = shuttles.find((s) => s.id === receipt.shuttleId);
             const pieces = matchedShuttle?.piecesPerTube || 12;
             const pieceCost = receipt.pieceCost || (receipt.tubePrice && pieces ? Math.round(receipt.tubePrice / pieces) : 0);
@@ -107,6 +122,16 @@ export const ShuttleReceiptsSubscreen: React.FC = () => {
               </div>
             );
           })}
+
+          {/* Pagination: 5 receipts / page */}
+          <Pagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            onPageChange={setCurrentPage}
+            totalItems={filteredReceipts.length}
+            pageSize={PAGE_SIZE}
+            itemName="phiếu nhập"
+          />
         </div>
       )}
     </div>

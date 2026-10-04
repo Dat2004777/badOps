@@ -129,7 +129,7 @@ const playSessionDetailedSelect = {
 // ==========================================
 export const analyticsService = {
   // 1. REALTIME ALERTS (Nhóm A - Realtime: Tồn kho, Session 3 ngày tới, Thành viên nợ)
-  getRealtimeAlerts: async () => {
+  getRealtimeAlerts: async (options?: { debtorPage?: number; debtorLimit?: number }) => {
     const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
     const endOf3DaysAhead = new Date(
@@ -298,17 +298,129 @@ export const analyticsService = {
     });
 
     const debtorList = Array.from(debtorMap.values()).sort((a, b) => b.totalDebt - a.totalDebt);
+    const totalDebtors = debtorList.length;
+    let paginatedDebtors = debtorList;
+    let debtorPage = 1;
+    let debtorLimit = 10;
+    let totalPages = Math.ceil(totalDebtors / debtorLimit) || 1;
+
+    if (options?.debtorPage !== undefined) {
+      debtorPage = Math.max(1, Number(options.debtorPage) || 1);
+      debtorLimit = Math.max(1, Number(options?.debtorLimit) || 10);
+      totalPages = Math.ceil(totalDebtors / debtorLimit) || 1;
+      paginatedDebtors = debtorList.slice((debtorPage - 1) * debtorLimit, debtorPage * debtorLimit);
+    }
 
     const debtParticipants = {
       totalDebtAmount,
-      debtorCount: debtorList.length,
-      debtors: debtorList,
+      debtorCount: totalDebtors,
+      debtors: paginatedDebtors,
+      pagination: {
+        page: debtorPage,
+        limit: debtorLimit,
+        total: totalDebtors,
+        totalPages,
+      },
     };
 
     return {
       stockSummary,
       upcomingSessions,
       debtParticipants,
+    };
+  },
+
+  // 1.4 GET DEBTORS WITH PAGINATION
+  getDebtors: async (page: number = 1, limit: number = 10) => {
+    const unpaidMembers = await prisma.playSessionMember.findMany({
+      where: {
+        isPaid: false,
+        amount: { gt: 0 },
+        playSession: {
+          status: { in: ["WAITING_PAYMENT", "COMPLETED"] },
+        },
+      },
+      include: {
+        member: true,
+        playSession: {
+          select: {
+            id: true,
+            startTime: true,
+            endTime: true,
+            status: true,
+            grandTotal: true,
+          },
+        },
+      },
+      orderBy: {
+        playSession: { startTime: "desc" },
+      },
+    });
+
+    const debtorMap = new Map<
+      number,
+      {
+        memberId: number;
+        fullName: string;
+        totalDebt: number;
+        unpaidCount: number;
+        sessions: Array<{
+          sessionId: number;
+          sessionMemberId: number;
+          startTime: string;
+          endTime: string;
+          amount: number;
+          status: string;
+          note?: string | null;
+        }>;
+      }
+    >();
+
+    let totalDebtAmount = 0;
+    unpaidMembers.forEach((item) => {
+      const mId = item.member.id;
+      totalDebtAmount += item.amount;
+
+      const current = debtorMap.get(mId) || {
+        memberId: mId,
+        fullName: item.member.fullName,
+        totalDebt: 0,
+        unpaidCount: 0,
+        sessions: [],
+      };
+
+      current.totalDebt += item.amount;
+      current.unpaidCount += 1;
+      current.sessions.push({
+        sessionId: item.playSession.id,
+        sessionMemberId: item.id,
+        startTime: item.playSession.startTime.toISOString(),
+        endTime: item.playSession.endTime.toISOString(),
+        amount: item.amount,
+        status: item.playSession.status,
+        note: item.note,
+      });
+
+      debtorMap.set(mId, current);
+    });
+
+    const debtorList = Array.from(debtorMap.values()).sort((a, b) => b.totalDebt - a.totalDebt);
+    const safePage = Math.max(1, Number(page) || 1);
+    const safeLimit = Math.max(1, Number(limit) || 10);
+    const total = debtorList.length;
+    const totalPages = Math.ceil(total / safeLimit) || 1;
+    const paginatedDebtors = debtorList.slice((safePage - 1) * safeLimit, safePage * safeLimit);
+
+    return {
+      totalDebtAmount,
+      debtorCount: total,
+      debtors: paginatedDebtors,
+      pagination: {
+        page: safePage,
+        limit: safeLimit,
+        total,
+        totalPages,
+      },
     };
   },
 

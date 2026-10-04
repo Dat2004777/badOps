@@ -5,6 +5,7 @@ import { formatVND, formatDateOnly } from '@/utils/formatters';
 import { Dialog, DialogHeader, DialogContent, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { useBadOps } from '@/context/BadOpsContext';
+import { Pagination } from '@/components/common/Pagination';
 
 interface DebtorsSectionProps {
   debtorsData?: {
@@ -17,10 +18,19 @@ interface DebtorsSectionProps {
 export const DebtorsSection: React.FC<DebtorsSectionProps> = ({ debtorsData }) => {
   const { openSessionDetail } = useBadOps();
   const [selectedDebtor, setSelectedDebtor] = useState<DebtorParticipant | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+
+  const PAGE_SIZE = 10;
 
   const debtors = debtorsData?.debtors || [];
   const totalDebtAmount = debtorsData?.totalDebtAmount || 0;
   const debtorCount = debtorsData?.debtorCount || 0;
+
+  const totalPages = Math.ceil(debtors.length / PAGE_SIZE) || 1;
+  const paginatedDebtors = debtors.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE
+  );
 
   const handleOpenDetailModal = (sessionId: number) => {
     setSelectedDebtor(null);
@@ -40,40 +50,52 @@ export const DebtorsSection: React.FC<DebtorsSectionProps> = ({ debtorsData }) =
       </div>
 
       {debtors.length > 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden shadow-sm">
-          {debtors.map((debtor) => (
-            <div
-              key={debtor.memberId}
-              className="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition"
-            >
-              <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                <div className="w-8 h-8 rounded-full bg-rose-100 text-rose-700 flex items-center justify-center font-bold text-xs shrink-0 ring-1 ring-rose-200">
-                  {debtor.fullName.slice(0, 2).toUpperCase()}
+        <div className="space-y-2">
+          <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden shadow-sm">
+            {paginatedDebtors.map((debtor) => (
+              <div
+                key={debtor.memberId}
+                className="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition"
+              >
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <div className="w-8 h-8 rounded-full bg-rose-100 text-rose-700 flex items-center justify-center font-bold text-xs shrink-0 ring-1 ring-rose-200">
+                    {debtor.fullName.slice(0, 2).toUpperCase()}
+                  </div>
+                  <div className="min-w-0">
+                    <h5 className="text-xs font-bold text-slate-900 truncate">
+                      {debtor.fullName}
+                    </h5>
+                    <p className="text-[11px] text-slate-400 font-medium">
+                      {debtor.unpaidCount} buổi chưa thanh toán
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <h5 className="text-xs font-bold text-slate-900 truncate">
-                    {debtor.fullName}
-                  </h5>
-                  <p className="text-[11px] text-slate-400 font-medium">
-                    {debtor.unpaidCount} buổi chưa thanh toán
-                  </p>
-                </div>
-              </div>
 
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="text-xs font-black text-rose-600">
-                  {formatVND(debtor.totalDebt)}
-                </span>
-                <button
-                  onClick={() => setSelectedDebtor(debtor)}
-                  className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] border border-rose-200 flex items-center gap-1 active:scale-95 transition"
-                >
-                  <QrCode className="w-3.5 h-3.5" />
-                  <span>Thu tiền</span>
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-xs font-black text-rose-600">
+                    {formatVND(debtor.totalDebt)}
+                  </span>
+                  <button
+                    onClick={() => setSelectedDebtor(debtor)}
+                    className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] border border-rose-200 flex items-center gap-1 active:scale-95 transition"
+                  >
+                    <QrCode className="w-3.5 h-3.5" />
+                    <span>Thu tiền</span>
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
+
+          {/* Pagination: 10 debtors / page */}
+          <Pagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            onPageChange={setCurrentPage}
+            totalItems={debtors.length}
+            pageSize={PAGE_SIZE}
+            itemName="người nợ"
+          />
         </div>
       ) : (
         <div className="bg-white rounded-2xl p-4 border border-slate-200 text-center space-y-1">

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import {
   Court,
   Member,
@@ -224,66 +224,111 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     isVisible: false,
   });
 
-  const refreshMembers = async () => {
+  const loadedEntitiesRef = useRef({
+    members: false,
+    courts: false,
+    shuttles: false,
+    receipts: false,
+    sessions: false,
+  });
+
+  const refreshMembers = useCallback(async () => {
     try {
       setIsLoadingMembers(true);
       const data = await memberApi.getAll();
       setMembers(data);
+      loadedEntitiesRef.current.members = true;
     } catch (err: any) {
       console.error('Lỗi tải thành viên từ BE:', err);
     } finally {
       setIsLoadingMembers(false);
     }
-  };
+  }, []);
 
-  const refreshCourts = async () => {
+  const refreshCourts = useCallback(async () => {
     try {
       setIsLoadingCourts(true);
       const data = await courtApi.getAll();
       setCourts(data);
+      loadedEntitiesRef.current.courts = true;
     } catch (err: any) {
       console.error('Lỗi tải danh sách sân từ BE:', err);
     } finally {
       setIsLoadingCourts(false);
     }
-  };
+  }, []);
 
-  const refreshShuttles = async () => {
+  const refreshShuttles = useCallback(async () => {
     try {
       setIsLoadingShuttles(true);
       const data = await shuttleApi.getAll();
       setShuttles(data);
+      loadedEntitiesRef.current.shuttles = true;
     } catch (err: any) {
       console.error('Lỗi tải danh sách cầu từ BE:', err);
     } finally {
       setIsLoadingShuttles(false);
     }
-  };
+  }, []);
 
-  const refreshReceipts = async () => {
+  const refreshReceipts = useCallback(async () => {
     try {
       setIsLoadingReceipts(true);
       const data = await shuttleReceiptApi.getAll();
       setReceipts(data);
+      loadedEntitiesRef.current.receipts = true;
     } catch (err: any) {
       console.error('Lỗi tải danh sách phiếu nhập từ BE:', err);
     } finally {
       setIsLoadingReceipts(false);
     }
-  };
+  }, []);
 
-  const refreshSessions = async () => {
+  const refreshSessions = useCallback(async () => {
     try {
       setIsLoadingSessions(true);
       const data = await playSessionApi.getAll();
       setSessions(data);
+      loadedEntitiesRef.current.sessions = true;
     } catch (err: any) {
       console.error('Lỗi tải danh sách phiên đánh từ BE:', err);
     } finally {
       setIsLoadingSessions(false);
     }
-  };
+  }, []);
 
+  // Lazy loaders: fetch on-demand only when not yet loaded
+  const ensureMembersLoaded = useCallback(() => {
+    if (!loadedEntitiesRef.current.members) {
+      refreshMembers();
+    }
+  }, [refreshMembers]);
+
+  const ensureCourtsLoaded = useCallback(() => {
+    if (!loadedEntitiesRef.current.courts) {
+      refreshCourts();
+    }
+  }, [refreshCourts]);
+
+  const ensureShuttlesLoaded = useCallback(() => {
+    if (!loadedEntitiesRef.current.shuttles) {
+      refreshShuttles();
+    }
+  }, [refreshShuttles]);
+
+  const ensureReceiptsLoaded = useCallback(() => {
+    if (!loadedEntitiesRef.current.receipts) {
+      refreshReceipts();
+    }
+  }, [refreshReceipts]);
+
+  const ensureSessionsLoaded = useCallback(() => {
+    if (!loadedEntitiesRef.current.sessions) {
+      refreshSessions();
+    }
+  }, [refreshSessions]);
+
+  // Clean old storage artifacts on initial boot
   useEffect(() => {
     try {
       localStorage.removeItem(STORAGE_PREFIX + 'members');
@@ -292,12 +337,78 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       localStorage.removeItem(STORAGE_PREFIX + 'receipts');
       localStorage.removeItem(STORAGE_PREFIX + 'sessions');
     } catch {}
-    refreshMembers();
-    refreshCourts();
-    refreshShuttles();
-    refreshReceipts();
-    refreshSessions();
   }, []);
+
+  // Lazy-load APIs based on active tab
+  useEffect(() => {
+    switch (activeTab) {
+      case 'booking':
+        ensureSessionsLoaded();
+        ensureCourtsLoaded();
+        ensureMembersLoaded();
+        ensureShuttlesLoaded();
+        break;
+      case 'shuttlecock':
+        ensureShuttlesLoaded();
+        if (shuttleSubTab === 'receipts') {
+          ensureReceiptsLoaded();
+        }
+        break;
+      case 'court':
+        ensureCourtsLoaded();
+        break;
+      case 'members':
+        ensureMembersLoaded();
+        break;
+      case 'dashboard':
+      default:
+        // Dashboard relies on analytics realtime-alerts API on-demand.
+        break;
+    }
+  }, [
+    activeTab,
+    shuttleSubTab,
+    ensureSessionsLoaded,
+    ensureCourtsLoaded,
+    ensureMembersLoaded,
+    ensureShuttlesLoaded,
+    ensureReceiptsLoaded,
+  ]);
+
+  // Lazy-load APIs when modals are opened on-demand
+  useEffect(() => {
+    if (selectedSessionId !== null || isNewSessionModalOpen) {
+      ensureSessionsLoaded();
+      ensureCourtsLoaded();
+      ensureMembersLoaded();
+      ensureShuttlesLoaded();
+    }
+    if (editingMemberId !== null) {
+      ensureMembersLoaded();
+    }
+    if (editingCourtId !== null) {
+      ensureCourtsLoaded();
+    }
+    if (editingShuttleId !== null) {
+      ensureShuttlesLoaded();
+    }
+    if (isNewReceiptModalOpen) {
+      ensureShuttlesLoaded();
+      ensureReceiptsLoaded();
+    }
+  }, [
+    selectedSessionId,
+    isNewSessionModalOpen,
+    editingMemberId,
+    editingCourtId,
+    editingShuttleId,
+    isNewReceiptModalOpen,
+    ensureSessionsLoaded,
+    ensureCourtsLoaded,
+    ensureMembersLoaded,
+    ensureShuttlesLoaded,
+    ensureReceiptsLoaded,
+  ]);
 
   const showToast = (message: string, type: ToastType = 'success') => {
     setToast({ message, type, isVisible: true });

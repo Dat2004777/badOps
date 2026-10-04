@@ -2,9 +2,30 @@ import { apiClient } from './apiClient';
 import { Shuttle } from '@/types';
 
 export const shuttleApi = {
-  getAll: async (): Promise<Shuttle[]> => {
-    const res = await apiClient.get<Shuttle[]>('/shuttles');
-    return res.data;
+  getAll: async (params?: { page?: number; limit?: number }): Promise<Shuttle[]> => {
+    const res = await apiClient.get<any>('/shuttles', { params });
+    const list = Array.isArray(res.data) ? res.data : (res.data?.data || []);
+    return list;
+  },
+
+  getPaginated: async (
+    page: number = 1,
+    limit: number = 5
+  ): Promise<{ data: Shuttle[]; pagination: any }> => {
+    const res = await apiClient.get<any>('/shuttles', { params: { page, limit } });
+    if (res.data && Array.isArray(res.data.data)) {
+      return res.data;
+    }
+    const list = Array.isArray(res.data) ? res.data : [];
+    return {
+      data: list,
+      pagination: {
+        page,
+        limit,
+        total: list.length,
+        totalPages: Math.ceil(list.length / limit) || 1,
+      },
+    };
   },
 
   getById: async (id: number): Promise<Shuttle> => {

@@ -2,9 +2,30 @@ import { apiClient } from './apiClient';
 import { Court } from '@/types';
 
 export const courtApi = {
-  getAll: async (): Promise<Court[]> => {
-    const res = await apiClient.get<Court[]>('/courts');
-    return res.data;
+  getAll: async (params?: { page?: number; limit?: number }): Promise<Court[]> => {
+    const res = await apiClient.get<any>('/courts', { params });
+    const list = Array.isArray(res.data) ? res.data : (res.data?.data || []);
+    return list;
+  },
+
+  getPaginated: async (
+    page: number = 1,
+    limit: number = 10
+  ): Promise<{ data: Court[]; pagination: any }> => {
+    const res = await apiClient.get<any>('/courts', { params: { page, limit } });
+    if (res.data && Array.isArray(res.data.data)) {
+      return res.data;
+    }
+    const list = Array.isArray(res.data) ? res.data : [];
+    return {
+      data: list,
+      pagination: {
+        page,
+        limit,
+        total: list.length,
+        totalPages: Math.ceil(list.length / limit) || 1,
+      },
+    };
   },
 
   getById: async (id: number): Promise<Court> => {
