@@ -123,13 +123,11 @@ export function getStatusMeta(status: SessionStatus): StatusMeta {
 
 export function calculateDurationHours(startIso: string, endIso: string): number {
   try {
-    const s = new Date(startIso);
-    const e = new Date(endIso);
-    const sHours = s.getHours() + s.getMinutes() / 60;
-    const eHours = e.getHours() + e.getMinutes() / 60;
-    let dur = eHours - sHours;
-    if (dur <= 0) dur = 2;
-    return dur;
+    const s = new Date(startIso).getTime();
+    const e = new Date(endIso).getTime();
+    const diffHours = (e - s) / (1000 * 60 * 60);
+    if (isNaN(diffHours) || diffHours <= 0) return 2;
+    return diffHours;
   } catch {
     return 2;
   }

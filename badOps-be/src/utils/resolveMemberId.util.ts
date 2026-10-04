@@ -23,9 +23,22 @@ async function resolveMemberId(
   }
 
   if (input.guestName) {
+    const trimmedName = input.guestName.trim();
+    // 1. Kiểm tra xem thành viên đã tồn tại chưa (không phân biệt chữ hoa/thường)
+    const existing: Array<{ id: number }> = await tx.$queryRaw`
+      SELECT id FROM members 
+      WHERE LOWER(full_name) = LOWER(${trimmedName}) AND is_deleted = 0 
+      LIMIT 1
+    `;
+
+    if (existing && existing.length > 0 && existing[0]?.id) {
+      return existing[0].id;
+    }
+
+    // 2. Nếu chưa có thì mới tạo thành viên mới
     const newGuest = await tx.member.create({
       data: {
-        fullName: input.guestName,
+        fullName: trimmedName,
       },
       select: { id: true },
     });

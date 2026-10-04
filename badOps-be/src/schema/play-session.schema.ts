@@ -5,7 +5,7 @@ export const PlaySessionStatusEnum = z.enum(["UPCOMING", "READY", "IN_PROGRESS",
 export const PlaySessionMemberInputSchema = z
   .object({
     memberId: z.number().int().positive("memberId phải lớn hơn 0").optional(),
-    guestName: z.string().trim().min(2, "Tên khách phải có ít nhất 2 ký tự").optional(),
+    guestName: z.string().trim().min(1, "Tên khách không được để trống").optional(),
     amount: z.number().int("Tiền chia phải là số nguyên").nonnegative("Tiền chia phải >= 0").optional(),
     isPaid: z.boolean().optional(),
     isManual: z.boolean().optional(),

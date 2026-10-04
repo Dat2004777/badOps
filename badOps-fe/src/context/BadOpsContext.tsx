@@ -370,10 +370,10 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         status: sessionToSync.status,
         note: sessionToSync.note || null,
         members: sessionToSync.members.map((m) => {
-          const isDbMember = members.some((mem) => mem.id === m.memberId);
+          const hasValidMemberId = typeof m.memberId === 'number' && m.memberId > 0;
           return {
-            memberId: isDbMember ? m.memberId : undefined,
-            guestName: !isDbMember ? m.fullName : undefined,
+            memberId: hasValidMemberId ? m.memberId : undefined,
+            guestName: !hasValidMemberId ? m.fullName : undefined,
             amount: m.amount,
             isPaid: m.isPaid,
             isManual: Boolean(m.isManual),
@@ -493,7 +493,7 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             }
           } else {
             const guestName = (m.guestName || m.fullName || '').trim();
-            if (guestName.length >= 2) {
+            if (guestName.length >= 1) {
               membersPayload.push({
                 guestName,
                 amount: m.amount,
@@ -513,7 +513,7 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               seenMemberIds.add(match.id);
               membersPayload.push({ memberId: match.id });
             }
-          } else if (trimmed.length >= 2) {
+          } else if (trimmed.length >= 1) {
             membersPayload.push({ guestName: trimmed });
           }
         }
@@ -543,7 +543,7 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
       // 4. Time range validation
       const startDateTime = new Date(`${data.date}T${data.startTime}:00`);
-      const endDateTime = new Date(`${data.date}T${data.endTime}:00`);
+      let endDateTime = new Date(`${data.date}T${data.endTime}:00`);
 
       if (isNaN(startDateTime.getTime()) || isNaN(endDateTime.getTime())) {
         showToast('Thời gian không hợp lệ!', 'error');
@@ -551,8 +551,8 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
 
       if (endDateTime.getTime() <= startDateTime.getTime()) {
-        showToast('Giờ kết thúc phải sau giờ bắt đầu!', 'error');
-        return undefined;
+        // Hỗ trợ đánh qua đêm (vd: 23:00 đến 01:00 hôm sau)
+        endDateTime.setDate(endDateTime.getDate() + 1);
       }
 
       const startIso = startDateTime.toISOString();
