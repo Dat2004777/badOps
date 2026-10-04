@@ -43,7 +43,6 @@ export const PlaySessionDetailModal: React.FC = () => {
     addShuttleToSession,
     removeShuttleFromSession,
     addMemberToSession,
-    toggleMemberPaidStatus,
     removeMemberFromSession,
     transitionSessionStatus,
     cancelSession,
@@ -63,7 +62,7 @@ export const PlaySessionDetailModal: React.FC = () => {
   const [shuttleQuantities, setShuttleQuantities] = useState<number[]>([]);
   const [memberNotes, setMemberNotes] = useState<Record<number, string>>({});
   const [memberAllocations, setMemberAllocations] = useState<
-    Array<{ amount: number; amountStr: string; isManual: boolean }>
+    Array<{ amount: number; amountStr: string; isManual: boolean; isPaid: boolean }>
   >([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -97,6 +96,7 @@ export const PlaySessionDetailModal: React.FC = () => {
           amount: amt,
           amountStr: formatNumberVN(amt),
           isManual: Boolean(m?.isManual),
+          isPaid: Boolean(m?.isPaid),
         };
       });
       (session.members || []).forEach((m, idx) => {
@@ -199,7 +199,6 @@ export const PlaySessionDetailModal: React.FC = () => {
   const computedGrandTotal = computedTotalCourtFee + computedTotalShuttlecockFee + computedTotalServiceFee;
   const membersList = session?.members || [];
   const totalMembersCount = membersList.length;
-  const paidMembersCount = membersList.filter((m) => m?.isPaid).length;
 
   const getMemberAmount = (idx: number): number => {
     if (isReadOnly) return membersList[idx]?.amount || 0;
@@ -225,6 +224,15 @@ export const PlaySessionDetailModal: React.FC = () => {
     return Boolean(membersList[idx]?.isManual);
   };
 
+  const getMemberIsPaid = (idx: number): boolean => {
+    if (isReadOnly) return Boolean(membersList[idx]?.isPaid);
+    if (memberAllocations[idx] !== undefined) {
+      return Boolean(memberAllocations[idx].isPaid);
+    }
+    return Boolean(membersList[idx]?.isPaid);
+  };
+
+  const paidMembersCount = membersList.filter((_, idx) => getMemberIsPaid(idx)).length;
   const totalAllocated = membersList.reduce((sum, _, idx) => sum + getMemberAmount(idx), 0);
   const diff = totalAllocated - computedGrandTotal;
   const hasAnyManual = membersList.some((_, idx) => getMemberIsManual(idx));
@@ -261,7 +269,7 @@ export const PlaySessionDetailModal: React.FC = () => {
     });
     if (shuttlesChanged) return true;
 
-    // 5. Member notes, amounts, or manual status changed?
+    // 5. Member notes, amounts, manual status, or paid status changed?
     const members = session.members || [];
     const membersChanged = members.some((m, idx) => {
       const currentNote = getMemberNote(idx);
@@ -270,7 +278,9 @@ export const PlaySessionDetailModal: React.FC = () => {
       const amountChanged = currentAmount !== (m?.amount ?? 0);
       const currentIsManual = getMemberIsManual(idx);
       const manualChanged = currentIsManual !== Boolean(m?.isManual);
-      return noteChanged || amountChanged || manualChanged;
+      const currentIsPaid = getMemberIsPaid(idx);
+      const paidChanged = currentIsPaid !== Boolean(m?.isPaid);
+      return noteChanged || amountChanged || manualChanged || paidChanged;
     });
     if (membersChanged) return true;
 
@@ -419,10 +429,12 @@ export const PlaySessionDetailModal: React.FC = () => {
             amount: amt,
             amountStr: formatNumberVN(amt),
             isManual: Boolean(membersList[i]?.isManual),
+            isPaid: Boolean(membersList[i]?.isPaid),
           };
         }
       }
       next[memberIdx] = {
+        ...next[memberIdx],
         amount: num,
         amountStr: formatted,
         isManual: true,
@@ -437,6 +449,7 @@ export const PlaySessionDetailModal: React.FC = () => {
       const current = next[memberIdx];
       if (current && !current.amountStr) {
         next[memberIdx] = {
+          ...current,
           amount: 0,
           amountStr: '0',
           isManual: true,
@@ -446,14 +459,37 @@ export const PlaySessionDetailModal: React.FC = () => {
     });
   };
 
+  const handleToggleMemberPaid = (memberIdx: number) => {
+    setMemberAllocations((prev) => {
+      const next = [...prev];
+      for (let i = 0; i <= memberIdx; i++) {
+        if (!next[i]) {
+          const amt = membersList[i]?.amount || 0;
+          next[i] = {
+            amount: amt,
+            amountStr: formatNumberVN(amt),
+            isManual: Boolean(membersList[i]?.isManual),
+            isPaid: Boolean(membersList[i]?.isPaid),
+          };
+        }
+      }
+      next[memberIdx] = {
+        ...next[memberIdx],
+        isPaid: !next[memberIdx].isPaid,
+      };
+      return next;
+    });
+  };
+
   const handleResetSplit = () => {
     if (totalMembersCount === 0) return;
     const equalShare = Math.ceil(computedGrandTotal / totalMembersCount / 1000) * 1000;
     setMemberAllocations(
-      membersList.map(() => ({
+      membersList.map((_, idx) => ({
         amount: equalShare,
         amountStr: formatNumberVN(equalShare),
         isManual: false,
+        isPaid: getMemberIsPaid(idx),
       }))
     );
     showToast('Đã chia đều lại tiền cho tất cả thành viên!');
@@ -482,7 +518,7 @@ export const PlaySessionDetailModal: React.FC = () => {
       const memberAllocationsList = (session.members || []).map((_, idx) => ({
         amount: getMemberAmount(idx),
         isManual: getMemberIsManual(idx),
-        isPaid: session.members[idx]?.isPaid,
+        isPaid: getMemberIsPaid(idx),
       }));
 
       const success = await saveSessionDetail(session.id, {
@@ -1110,24 +1146,24 @@ export const PlaySessionDetailModal: React.FC = () => {
                     {isReadOnly ? (
                       <span
                         className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                          member.isPaid
+                          getMemberIsPaid(idx)
                             ? 'bg-emerald-100/90 text-emerald-800 border border-emerald-200/80'
                             : 'bg-amber-100/90 text-amber-800 border border-amber-200/80'
                         }`}
                       >
-                        {member.isPaid ? 'Đã trả' : 'Chưa trả'}
+                        {getMemberIsPaid(idx) ? 'Đã trả' : 'Chưa trả'}
                       </span>
                     ) : (
                       <button
                         type="button"
-                        onClick={() => toggleMemberPaidStatus(session.id, idx)}
+                        onClick={() => handleToggleMemberPaid(idx)}
                         className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition active:scale-95 ${
-                          member.isPaid
+                          getMemberIsPaid(idx)
                             ? 'bg-emerald-100/90 text-emerald-800 border border-emerald-200/80'
                             : 'bg-amber-100/90 text-amber-800 border border-amber-200/80'
                         }`}
                       >
-                        {member.isPaid ? 'Đã trả' : 'Chưa trả'}
+                        {getMemberIsPaid(idx) ? 'Đã trả' : 'Chưa trả'}
                       </button>
                     )}
 

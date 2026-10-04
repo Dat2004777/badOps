@@ -170,6 +170,12 @@
     - [`badOps-fe/src/components/ui/Toast.tsx`](badOps-fe/src/components/ui/Toast.tsx)
   - **Giải pháp đã thực hiện:** Kiểm tra `remainingQuantity <= 0` và số lượng vượt tồn kho để chặn kèm thông báo lỗi; nâng `z-index` của Toast lên `z-[9999]`.
 
+- [x] **3.10. Chuyển trạng thái 'Đã trả / Chưa trả' của thành viên sang draft state cục bộ, chỉ lưu khi bấm 'Lưu'** *(Đã xử lý)*
+  - **Hiện tượng cũ:** Bấm nút "Đã trả / Chưa trả" trong modal chi tiết gọi API PUT cập nhật server ngay lập tức. Thao tác bấm nhanh bị delay mạng, giật lag và re-render liên tục.
+  - **File liên quan:**
+    - [`badOps-fe/src/modules/sessions/PlaySessionDetailModal.tsx`](badOps-fe/src/modules/sessions/PlaySessionDetailModal.tsx)
+  - **Giải pháp đã thực hiện:** Quản lý cờ `isPaid` trong draft state cục bộ `memberAllocations`, phản hồi tức thời 0ms không độ trễ, kích hoạt trạng thái `isDirty` bật nút "Lưu", chỉ gửi dữ liệu lên server khi bấm "Lưu".
+
 ---
 
 ## 4. PHÂN HỆ 4: LUỒNG CẦU & KHO CẦU (SHUTTLES & RECEIPTS)
