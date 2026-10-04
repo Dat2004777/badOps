@@ -34,6 +34,7 @@ const playSessionSelect = {
     select: {
       id: true,
       amount: true,
+      isManual: true,
       note: true,
       isPaid: true,
 
@@ -176,10 +177,13 @@ export const playSessionService = {
       // 3. Tính tổng chi phí buổi chơi
       const grandTotal = totalCourtFee + totalShuttlecockFee + data.totalServiceFee;
 
-      // 4. Tính toán chia tiền (tự chia nếu không nhập tay)
+      // 4. Tính toán chia tiền (tự chia nếu không nhập tay hoặc can thiệp isManual)
       const memberCount = data.members.length;
-      const isManualInput = data.members.every((m) => typeof m.amount === "number" && m.amount >= 0);
-      const autoShares = !isManualInput ? calculateEqualSplit(grandTotal, memberCount) : [];
+      const manualMembers = data.members.filter((m) => m.isManual && typeof m.amount === "number");
+      const totalManualAmount = manualMembers.reduce((sum, m) => sum + (m.amount ?? 0), 0);
+      const autoCount = data.members.filter((m) => !m.isManual).length;
+      const remainingCost = Math.max(0, grandTotal - totalManualAmount);
+      const autoShare = autoCount > 0 ? Math.ceil(remainingCost / autoCount / 1000) * 1000 : 0;
 
       const memberItemsToCreate = [];
       const seenMemberIds = new Set<number>();
@@ -193,11 +197,13 @@ export const playSessionService = {
         }
         seenMemberIds.add(resolvedId);
 
-        const finalAmount = isManualInput ? (m.amount ?? 0) : autoShares[i];
+        const isManual = Boolean(m.isManual);
+        const finalAmount = isManual ? (m.amount ?? 0) : (typeof m.amount === "number" ? m.amount : autoShare);
 
         memberItemsToCreate.push({
           memberId: resolvedId,
           amount: finalAmount,
+          isManual,
           isPaid: m.isPaid ?? false,
           note: m.note ?? null,
         });
@@ -358,8 +364,11 @@ export const playSessionService = {
 
       // 5. Xử lý chia tiền thành viên (Tự chia hoặc nhận số nhập tay)
       const memberCount = data.members.length;
-      const isManualInput = data.members.every((m) => typeof m.amount === "number" && m.amount >= 0);
-      const autoShares = !isManualInput ? calculateEqualSplit(grandTotal, memberCount) : [];
+      const manualMembers = data.members.filter((m) => m.isManual && typeof m.amount === "number");
+      const totalManualAmount = manualMembers.reduce((sum, m) => sum + (m.amount ?? 0), 0);
+      const autoCount = data.members.filter((m) => !m.isManual).length;
+      const remainingCost = Math.max(0, grandTotal - totalManualAmount);
+      const autoShare = autoCount > 0 ? Math.ceil(remainingCost / autoCount / 1000) * 1000 : 0;
 
       const memberItemsToCreate = [];
       const seenMemberIds = new Set<number>();
@@ -374,21 +383,24 @@ export const playSessionService = {
         }
         seenMemberIds.add(resolvedId);
 
-        const finalAmount = isManualInput ? (m.amount ?? 0) : autoShares[i];
+        const isManual = Boolean(m.isManual);
+        const finalAmount = isManual ? (m.amount ?? 0) : (typeof m.amount === "number" ? m.amount : autoShare);
         totalAllocated += finalAmount;
 
         memberItemsToCreate.push({
           memberId: resolvedId,
           amount: finalAmount,
+          isManual,
           isPaid: m.isPaid ?? false,
           note: m.note ?? null,
         });
       }
 
-      // Khóa sổ COMPLETED: bắt buộc tổng tiền chia phải bằng grandTotal
-      if (data.status === "COMPLETED" && totalAllocated !== grandTotal) {
+      // Validation Gate: Bổ sung validation chặn không cho cập nhật nếu tổng tiền các participants nhỏ hơn tổng chi phí thực tế của session
+      if (memberCount > 0 && totalAllocated < grandTotal) {
+        const missing = grandTotal - totalAllocated;
         throw new Error(
-          `Tổng tiền phân bổ (${totalAllocated.toLocaleString("vi-VN")}đ) không khớp với chi phí thực tế (${grandTotal.toLocaleString("vi-VN")}đ)`,
+          `Tổng tiền phân bổ (${totalAllocated.toLocaleString("vi-VN")}đ) còn thiếu ${missing.toLocaleString("vi-VN")}đ so với tổng chi phí (${grandTotal.toLocaleString("vi-VN")}đ)`,
         );
       }
 

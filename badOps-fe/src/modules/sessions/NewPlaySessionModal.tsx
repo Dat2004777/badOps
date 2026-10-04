@@ -154,7 +154,7 @@ export const NewPlaySessionModal: React.FC = () => {
   const grandTotal = totalCourtFee + totalShuttlecockFee + totalServiceFee;
 
   const totalMembersCount = selectedMembers.length;
-  const perMemberShare = totalMembersCount > 0 ? Math.round(grandTotal / totalMembersCount) : 0;
+  const perMemberShare = totalMembersCount > 0 ? Math.ceil((grandTotal / totalMembersCount) / 1000) * 1000 : 0;
   const totalShuttlesCount = selectedShuttles.reduce((sum, item) => sum + item.quantity, 0);
 
   // Available options to add

@@ -25,6 +25,7 @@ export interface SessionDetailSavePayload {
   courtRates?: number[];
   shuttleUpdates?: { quantity: number; pricePerPiece: number }[];
   memberNotes?: Record<number, string>;
+  memberAllocations?: Array<{ amount: number; isManual: boolean; isPaid?: boolean }>;
 }
 
 interface ToastState {
@@ -111,7 +112,7 @@ interface BadOpsContextType {
   toggleMemberPaidStatus: (sessionId: number, memberIndex: number) => void;
   updateMemberNoteInSession: (sessionId: number, memberIndex: number, note: string) => void;
   removeMemberFromSession: (sessionId: number, memberIndex: number) => void;
-  transitionSessionStatus: (sessionId: number) => void;
+  transitionSessionStatus: (sessionId: number, sessionUpdates?: Partial<PlaySession>) => Promise<boolean>;
   cancelSession: (sessionId: number) => void;
   deleteSession: (sessionId: number) => Promise<void>;
   saveSessionDetail: (sessionId: number, payload: SessionDetailSavePayload) => Promise<boolean>;
@@ -165,15 +166,21 @@ function recalculateSession(session: PlaySession): PlaySession {
   }));
 
   const totalCourtFee = updatedCourts.reduce((sum, c) => sum + c.totalCourtFee, 0);
-  const shuttleFee = session.shuttlesUsed.reduce((sum, item) => sum + item.totalPrice, 0);
-  const grandTotal = totalCourtFee + shuttleFee + session.totalServiceFee;
-  const count = session.members.length;
-  const splitAmount = count > 0 ? Math.round(grandTotal / count) : 0;
+  const shuttleFee = (session.shuttlesUsed || []).reduce((sum, item) => sum + item.totalPrice, 0);
+  const grandTotal = totalCourtFee + shuttleFee + (session.totalServiceFee || 0);
+  const count = (session.members || []).length;
 
-  const updatedMembers = session.members.map((m) => ({
-    ...m,
-    amount: splitAmount,
-  }));
+  const hasManual = (session.members || []).some((m) => m.isManual);
+
+  let updatedMembers = session.members || [];
+  if (!hasManual && count > 0) {
+    const autoShare = Math.ceil(grandTotal / count / 1000) * 1000;
+    updatedMembers = (session.members || []).map((m) => ({
+      ...m,
+      amount: autoShare,
+      isManual: false,
+    }));
+  }
 
   return {
     ...session,
@@ -369,6 +376,7 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             guestName: !isDbMember ? m.fullName : undefined,
             amount: m.amount,
             isPaid: m.isPaid,
+            isManual: Boolean(m.isManual),
             note: m.note || null,
           };
         }),
@@ -624,9 +632,13 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         payload.memberNotes && payload.memberNotes[idx] !== undefined
           ? payload.memberNotes[idx]
           : m.note;
+      const alloc = payload.memberAllocations && payload.memberAllocations[idx];
       return {
         ...m,
         note: noteVal,
+        amount: alloc !== undefined ? alloc.amount : m.amount,
+        isManual: alloc !== undefined ? alloc.isManual : Boolean(m.isManual),
+        isPaid: alloc?.isPaid !== undefined ? alloc.isPaid : m.isPaid,
       };
     });
 
@@ -956,28 +968,39 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     await syncSessionToBackend(updated);
   };
 
-  const transitionSessionStatus = async (sessionId: number) => {
+  const transitionSessionStatus = async (
+    sessionId: number,
+    sessionUpdates?: Partial<PlaySession>
+  ): Promise<boolean> => {
     const current = sessions.find((s) => s.id === sessionId);
-    if (!current) return;
+    if (!current) return false;
 
-    let nextStatus: SessionStatus = current.status;
+    const base = sessionUpdates ? { ...current, ...sessionUpdates } : current;
+
+    let nextStatus: SessionStatus = base.status;
     let toastMsg = '';
-    let updatedMembers = [...current.members];
+    let updatedMembers = [...base.members];
 
-    if (current.status === 'UPCOMING' || current.status === 'READY') {
+    if (base.status === 'UPCOMING' || base.status === 'READY') {
       nextStatus = 'IN_PROGRESS';
       toastMsg = 'Đã bắt đầu phiên đánh!';
-    } else if (current.status === 'IN_PROGRESS') {
+    } else if (base.status === 'IN_PROGRESS') {
       nextStatus = 'WAITING_PAYMENT';
       toastMsg = 'Đã kết thúc phiên, chuyển sang chờ thanh toán!';
-    } else if (current.status === 'WAITING_PAYMENT') {
+    } else if (base.status === 'WAITING_PAYMENT') {
+      const totalAllocated = updatedMembers.reduce((sum, m) => sum + (m.amount || 0), 0);
+      if (updatedMembers.length > 0 && totalAllocated < base.grandTotal) {
+        const missing = base.grandTotal - totalAllocated;
+        showToast(`Tổng tiền thu còn thiếu ${missing.toLocaleString('vi-VN')}đ so với hóa đơn!`, 'error');
+        return false;
+      }
       nextStatus = 'COMPLETED';
       toastMsg = 'Đã chốt thanh toán & hoàn tất phiên!';
-      updatedMembers = current.members.map((m) => ({ ...m, isPaid: true }));
+      updatedMembers = updatedMembers.map((m) => ({ ...m, isPaid: true }));
     }
 
     const updated: PlaySession = {
-      ...current,
+      ...base,
       status: nextStatus,
       members: updatedMembers,
     };
@@ -989,7 +1012,9 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (nextStatus === 'COMPLETED') {
         refreshShuttles();
       }
+      return true;
     }
+    return false;
   };
 
   const cancelSession = async (sessionId: number) => {

@@ -8,6 +8,7 @@ export const PlaySessionMemberInputSchema = z
     guestName: z.string().trim().min(2, "Tên khách phải có ít nhất 2 ký tự").optional(),
     amount: z.number().int("Tiền chia phải là số nguyên").nonnegative("Tiền chia phải >= 0").optional(),
     isPaid: z.boolean().optional(),
+    isManual: z.boolean().optional(),
     note: z.string().trim().nullable().optional(),
   })
   .refine((data) => data.memberId !== undefined || (typeof data.guestName === "string" && data.guestName.length > 0), {

@@ -11,6 +11,7 @@ export interface PlaySessionMemberInput {
   guestName?: string;
   amount?: number;
   isPaid?: boolean;
+  isManual?: boolean;
   note?: string | null;
 }
 
@@ -74,6 +75,7 @@ export function mapBackendPlaySession(raw: any): PlaySession {
       amount: m.amount,
       note: m.note || '',
       isPaid: Boolean(m.isPaid),
+      isManual: Boolean(m.isManual),
     })),
   };
 }

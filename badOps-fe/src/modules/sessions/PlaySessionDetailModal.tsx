@@ -14,6 +14,8 @@ import {
   Check,
   LayoutGrid,
   Calendar,
+  RotateCcw,
+  Edit3,
 } from 'lucide-react';
 import { Dialog, DialogHeader, DialogContent, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -60,6 +62,9 @@ export const PlaySessionDetailModal: React.FC = () => {
   const [shuttlePrices, setShuttlePrices] = useState<string[]>([]);
   const [shuttleQuantities, setShuttleQuantities] = useState<number[]>([]);
   const [memberNotes, setMemberNotes] = useState<Record<number, string>>({});
+  const [memberAllocations, setMemberAllocations] = useState<
+    Array<{ amount: number; amountStr: string; isManual: boolean }>
+  >([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Inline forms
@@ -86,10 +91,45 @@ export const PlaySessionDetailModal: React.FC = () => {
       setShuttlePrices((session.shuttlesUsed || []).map((s) => formatNumberVN(s?.pricePerPiece)));
       setShuttleQuantities((session.shuttlesUsed || []).map((s) => s?.quantity ?? 1));
       const notesMap: Record<number, string> = {};
+      const allocs = (session.members || []).map((m) => {
+        const amt = m?.amount ?? 0;
+        return {
+          amount: amt,
+          amountStr: formatNumberVN(amt),
+          isManual: Boolean(m?.isManual),
+        };
+      });
       (session.members || []).forEach((m, idx) => {
         notesMap[idx] = m?.note || '';
       });
+
+      // Chỉ làm tròn ban đầu duy nhất 1 lần nếu phiên chưa từng có tiền nào (tất cả = 0) và chưa từng sửa tay
+      const hasAnyManual = allocs.some((a) => a.isManual);
+      const allZero = allocs.length > 0 && allocs.every((a) => a.amount === 0);
+      if (!hasAnyManual && allZero) {
+        const durHrs = calculateDurationHours(session.startTime, session.endTime);
+        const courtFee = (session.courts || []).reduce(
+          (sum, c) => sum + Math.round(durHrs * (c?.pricePerHour || 0)),
+          0
+        );
+        const shutFee = (session.shuttlesUsed || []).reduce(
+          (sum, s) => sum + (s.quantity || 0) * (s.pricePerPiece || 0),
+          0
+        );
+        const servFee = session.totalServiceFee || 0;
+        const total = courtFee + shutFee + servFee;
+        if (total > 0) {
+          const initialShare = Math.ceil(total / allocs.length / 1000) * 1000;
+          allocs.forEach((a) => {
+            a.amount = initialShare;
+            a.amountStr = formatNumberVN(initialShare);
+            a.isManual = false;
+          });
+        }
+      }
+
       setMemberNotes(notesMap);
+      setMemberAllocations(allocs);
       setIsAddCourtOpen(false);
       setIsAddShuttleOpen(false);
       setIsAddMemberOpen(false);
@@ -97,7 +137,7 @@ export const PlaySessionDetailModal: React.FC = () => {
       setShowDeleteConfirm(false);
       setIsSubmitting(false);
     }
-  }, [session?.id, isOpen]);
+  }, [session?.id, isOpen, (session?.members || []).length]);
 
   if (!session) return null;
 
@@ -157,10 +197,37 @@ export const PlaySessionDetailModal: React.FC = () => {
 
   const computedTotalServiceFee = cleanNumber(serviceFeeStr);
   const computedGrandTotal = computedTotalCourtFee + computedTotalShuttlecockFee + computedTotalServiceFee;
-  const totalMembersCount = (session?.members || []).length;
-  const paidMembersCount = (session?.members || []).filter((m) => m?.isPaid).length;
-  const computedAmountPerMember =
-    totalMembersCount > 0 ? Math.round(computedGrandTotal / totalMembersCount) : 0;
+  const membersList = session?.members || [];
+  const totalMembersCount = membersList.length;
+  const paidMembersCount = membersList.filter((m) => m?.isPaid).length;
+
+  const getMemberAmount = (idx: number): number => {
+    if (isReadOnly) return membersList[idx]?.amount || 0;
+    if (memberAllocations[idx] !== undefined) {
+      return memberAllocations[idx].amount;
+    }
+    return membersList[idx]?.amount || 0;
+  };
+
+  const getMemberAmountStr = (idx: number): string => {
+    if (isReadOnly) return formatNumberVN(membersList[idx]?.amount || 0);
+    if (memberAllocations[idx] !== undefined) {
+      return memberAllocations[idx].amountStr;
+    }
+    return formatNumberVN(membersList[idx]?.amount || 0);
+  };
+
+  const getMemberIsManual = (idx: number): boolean => {
+    if (isReadOnly) return Boolean(membersList[idx]?.isManual);
+    if (memberAllocations[idx] !== undefined) {
+      return Boolean(memberAllocations[idx].isManual);
+    }
+    return Boolean(membersList[idx]?.isManual);
+  };
+
+  const totalAllocated = membersList.reduce((sum, _, idx) => sum + getMemberAmount(idx), 0);
+  const diff = totalAllocated - computedGrandTotal;
+  const hasAnyManual = membersList.some((_, idx) => getMemberIsManual(idx));
 
   const isToday = dateStr === 'Hôm nay';
   const dateBadgeClass = isToday
@@ -194,11 +261,16 @@ export const PlaySessionDetailModal: React.FC = () => {
     });
     if (shuttlesChanged) return true;
 
-    // 5. Member notes changed?
+    // 5. Member notes, amounts, or manual status changed?
     const members = session.members || [];
     const membersChanged = members.some((m, idx) => {
       const currentNote = getMemberNote(idx);
-      return currentNote.trim() !== (m?.note || '').trim();
+      const noteChanged = currentNote.trim() !== (m?.note || '').trim();
+      const currentAmount = getMemberAmount(idx);
+      const amountChanged = currentAmount !== (m?.amount ?? 0);
+      const currentIsManual = getMemberIsManual(idx);
+      const manualChanged = currentIsManual !== Boolean(m?.isManual);
+      return noteChanged || amountChanged || manualChanged;
     });
     if (membersChanged) return true;
 
@@ -334,6 +406,59 @@ export const PlaySessionDetailModal: React.FC = () => {
     }));
   };
 
+  const handleMemberAmountChange = (memberIdx: number, val: string) => {
+    const rawDigits = val.replace(/[^\d]/g, '');
+    const num = rawDigits ? parseInt(rawDigits, 10) : 0;
+    const formatted = rawDigits ? parseInt(rawDigits, 10).toLocaleString('vi-VN') : '';
+    setMemberAllocations((prev) => {
+      const next = [...prev];
+      for (let i = 0; i <= memberIdx; i++) {
+        if (!next[i]) {
+          const amt = membersList[i]?.amount || 0;
+          next[i] = {
+            amount: amt,
+            amountStr: formatNumberVN(amt),
+            isManual: Boolean(membersList[i]?.isManual),
+          };
+        }
+      }
+      next[memberIdx] = {
+        amount: num,
+        amountStr: formatted,
+        isManual: true,
+      };
+      return next;
+    });
+  };
+
+  const handleMemberAmountBlur = (memberIdx: number) => {
+    setMemberAllocations((prev) => {
+      const next = [...prev];
+      const current = next[memberIdx];
+      if (current && !current.amountStr) {
+        next[memberIdx] = {
+          amount: 0,
+          amountStr: '0',
+          isManual: true,
+        };
+      }
+      return next;
+    });
+  };
+
+  const handleResetSplit = () => {
+    if (totalMembersCount === 0) return;
+    const equalShare = Math.ceil(computedGrandTotal / totalMembersCount / 1000) * 1000;
+    setMemberAllocations(
+      membersList.map(() => ({
+        amount: equalShare,
+        amountStr: formatNumberVN(equalShare),
+        isManual: false,
+      }))
+    );
+    showToast('Đã chia đều lại tiền cho tất cả thành viên!');
+  };
+
   const handleRemoveCourt = async (courtIdx: number) => {
     await removeCourtFromSession(session.id, courtIdx);
     setCourtRates((prev) => prev.filter((_, idx) => idx !== courtIdx));
@@ -346,13 +471,18 @@ export const PlaySessionDetailModal: React.FC = () => {
   };
 
   const handleSaveDetail = async () => {
-    if (!isDirty || isSubmitting || !session) return;
+    if (!isDirty || isSubmitting || !session || (totalMembersCount > 0 && diff < 0)) return;
     setIsSubmitting(true);
     try {
       const courtRatesNum = (session.courts || []).map((_, idx) => cleanNumber(getCourtRateStr(idx)));
       const shuttleUpdatesList = (session.shuttlesUsed || []).map((_, idx) => ({
         quantity: getShuttleQty(idx),
         pricePerPiece: cleanNumber(getShuttlePriceStr(idx)),
+      }));
+      const memberAllocationsList = (session.members || []).map((_, idx) => ({
+        amount: getMemberAmount(idx),
+        isManual: getMemberIsManual(idx),
+        isPaid: session.members[idx]?.isPaid,
       }));
 
       const success = await saveSessionDetail(session.id, {
@@ -361,6 +491,7 @@ export const PlaySessionDetailModal: React.FC = () => {
         courtRates: courtRatesNum,
         shuttleUpdates: shuttleUpdatesList,
         memberNotes,
+        memberAllocations: memberAllocationsList,
       });
 
       if (success) {
@@ -370,6 +501,33 @@ export const PlaySessionDetailModal: React.FC = () => {
       }
     } catch (err: any) {
       console.error('Lỗi lưu chi tiết phiên đánh:', err);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleConfirmSettlement = async () => {
+    if (!session || (totalMembersCount > 0 && diff < 0) || isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      const memberAllocationsList = (session.members || []).map((m, idx) => ({
+        ...m,
+        amount: getMemberAmount(idx),
+        isManual: getMemberIsManual(idx),
+        note: getMemberNote(idx),
+        isPaid: true,
+      }));
+
+      await transitionSessionStatus(session.id, {
+        note: note.trim(),
+        totalServiceFee: cleanNumber(serviceFeeStr),
+        courts: computedCourts,
+        shuttlesUsed: computedShuttles,
+        grandTotal: computedGrandTotal,
+        members: memberAllocationsList,
+      });
+    } catch (err: any) {
+      console.error('Lỗi chốt quyết toán:', err);
     } finally {
       setIsSubmitting(false);
     }
@@ -792,7 +950,7 @@ export const PlaySessionDetailModal: React.FC = () => {
               Thành Viên
             </span>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 flex-wrap justify-end">
               <span className="text-xs text-slate-500 font-medium">
                 {totalMembersCount} người
               </span>
@@ -805,6 +963,7 @@ export const PlaySessionDetailModal: React.FC = () => {
               >
                 {paidMembersCount}/{totalMembersCount} đã trả
               </span>
+
               {!isReadOnly && (
                 <button
                   type="button"
@@ -884,9 +1043,19 @@ export const PlaySessionDetailModal: React.FC = () => {
                   className="flex justify-between items-center bg-white p-2 rounded-xl border border-slate-200/80 gap-2"
                 >
                   <div className="min-w-0 flex-1">
-                    <span className="font-bold text-slate-900 text-xs block truncate">
-                      {member.fullName}
-                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-bold text-slate-900 text-xs truncate">
+                        {member.fullName}
+                      </span>
+                      {getMemberIsManual(idx) && (
+                        <span
+                          className="inline-flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 border border-amber-200/80 shrink-0"
+                          title="Đã chỉnh sửa số tiền thủ công"
+                        >
+                          <Edit3 className="w-2.5 h-2.5" /> Sửa tay
+                        </span>
+                      )}
+                    </div>
                     <div className="flex items-center gap-1.5 mt-1">
                       {isReadOnly ? (
                         <span className="text-[10px] text-slate-400 italic truncate block">
@@ -906,10 +1075,38 @@ export const PlaySessionDetailModal: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="font-extrabold text-xs text-brand-700">
-                      {formatVND(computedAmountPerMember)}
-                    </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {/* Amount Input / Display */}
+                    {isReadOnly ? (
+                      <span className="font-extrabold text-xs text-brand-700">
+                        {formatVND(getMemberAmount(idx))}
+                      </span>
+                    ) : (
+                      <div className="relative flex items-center w-24">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={getMemberAmountStr(idx)}
+                          onFocus={(e) => e.target.select()}
+                          onChange={(e) => handleMemberAmountChange(idx, e.target.value)}
+                          onBlur={() => handleMemberAmountBlur(idx)}
+                          className={`w-full text-right font-extrabold text-xs py-0.5 pl-1 pr-4 rounded border transition shadow-inner ${
+                            getMemberIsManual(idx)
+                              ? 'bg-amber-50/80 border-amber-300 text-amber-900 focus:outline-none focus:ring-1 focus:ring-amber-500'
+                              : 'bg-white border-slate-200 text-brand-700 focus:outline-none focus:ring-1 focus:ring-brand-500'
+                          }`}
+                          title={
+                            getMemberIsManual(idx)
+                              ? 'Đã chỉnh sửa thủ công'
+                              : 'Đang tự động chia đều (làm tròn lên 1.000đ)'
+                          }
+                        />
+                        <span className="absolute right-1 text-[9px] font-bold text-slate-400 pointer-events-none select-none">
+                          đ
+                        </span>
+                      </div>
+                    )}
+
                     {isReadOnly ? (
                       <span
                         className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
@@ -949,6 +1146,93 @@ export const PlaySessionDetailModal: React.FC = () => {
               ))
             )}
           </div>
+
+          {/* Settlement Validation Gate Notice */}
+          {totalMembersCount > 0 && (
+            <div className="space-y-1.5 pt-0.5">
+              {diff < 0 ? (
+                <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl flex items-start gap-2 text-rose-800 animate-in fade-in">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <div className="flex-1 text-xs">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="font-bold text-rose-900">
+                        Tổng thu chưa đủ hóa đơn!
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="font-extrabold text-rose-700 bg-rose-100 px-2 py-0.5 rounded border border-rose-200">
+                          Thiếu -{formatVND(Math.abs(diff))}
+                        </span>
+                        {!isReadOnly && (
+                          <button
+                            type="button"
+                            onClick={handleResetSplit}
+                            className="text-[10px] font-bold text-amber-700 hover:text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-300 px-2 py-0.5 rounded transition active:scale-95 flex items-center gap-1 shadow-xs"
+                            title="Bỏ sửa tay và chia đều lại từ đầu"
+                          >
+                            <RotateCcw className="w-2.5 h-2.5 text-amber-600" />
+                            <span>Chia đều lại</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-rose-700/90 mt-0.5">
+                      Tổng dự thu là <strong>{formatVND(totalAllocated)}</strong>, còn thiếu <strong>{formatVND(Math.abs(diff))}</strong> so với tổng chi phí ({formatVND(computedGrandTotal)}). Vui lòng điều chỉnh lại tiền thành viên.
+                    </p>
+                  </div>
+                </div>
+              ) : diff > 0 ? (
+                <div className="p-2 bg-emerald-50/80 border border-emerald-200 rounded-xl flex items-center justify-between text-xs text-emerald-900 animate-in fade-in">
+                  <div className="flex items-center gap-1.5">
+                    <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span className="text-[11px] text-emerald-800">
+                      Tổng dự thu: <strong className="text-emerald-950 font-bold">{formatVND(totalAllocated)}</strong>
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md border border-emerald-300/80 flex items-center gap-1">
+                      Dôi dư: +{formatVND(diff)}
+                    </span>
+                    {!isReadOnly && (
+                      <button
+                        type="button"
+                        onClick={handleResetSplit}
+                        className="text-[10px] font-bold text-amber-700 hover:text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-300 px-2 py-0.5 rounded transition active:scale-95 flex items-center gap-1 shadow-xs"
+                        title="Bỏ sửa tay và chia đều lại từ đầu"
+                      >
+                        <RotateCcw className="w-2.5 h-2.5 text-amber-600" />
+                        <span>Chia đều lại</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="p-2 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between text-xs text-slate-700">
+                  <div className="flex items-center gap-1.5">
+                    <Check className="w-3.5 h-3.5 text-brand-600 shrink-0" />
+                    <span className="text-[11px] text-slate-700">
+                      Tổng dự thu: <strong className="text-slate-900 font-bold">{formatVND(totalAllocated)}</strong>
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[10px] font-bold text-slate-600 bg-slate-200/80 px-2 py-0.5 rounded-md">
+                      Khớp 100% hóa đơn
+                    </span>
+                    {!isReadOnly && hasAnyManual && (
+                      <button
+                        type="button"
+                        onClick={handleResetSplit}
+                        className="text-[10px] font-bold text-amber-700 hover:text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-300 px-2 py-0.5 rounded transition active:scale-95 flex items-center gap-1 shadow-xs"
+                        title="Bỏ sửa tay và chia đều lại từ đầu"
+                      >
+                        <RotateCcw className="w-2.5 h-2.5 text-amber-600" />
+                        <span>Chia đều lại</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Cost Breakdown Card */}
@@ -1021,9 +1305,9 @@ export const PlaySessionDetailModal: React.FC = () => {
             {!isReadOnly && (
               <Button
                 onClick={handleSaveDetail}
-                disabled={!isDirty || isSubmitting}
+                disabled={!isDirty || isSubmitting || (totalMembersCount > 0 && diff < 0)}
                 className={
-                  isDirty && !isSubmitting
+                  isDirty && !isSubmitting && !(totalMembersCount > 0 && diff < 0)
                     ? 'px-3.5 py-2.5 bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shadow-md shadow-brand-500/25 flex items-center justify-center gap-1.5'
                     : 'px-3.5 py-2.5 bg-slate-200 text-slate-400 text-xs font-bold cursor-not-allowed'
                 }
@@ -1042,6 +1326,19 @@ export const PlaySessionDetailModal: React.FC = () => {
                 >
                   Đóng
                 </Button>
+              ) : session.status === 'WAITING_PAYMENT' ? (
+                <Button
+                  onClick={handleConfirmSettlement}
+                  disabled={diff < 0 || isSubmitting}
+                  className={`flex-1 py-2.5 text-xs font-bold text-white shadow-md flex items-center justify-center gap-1.5 ${
+                    diff < 0 || isSubmitting
+                      ? 'bg-slate-300 text-slate-500 cursor-not-allowed shadow-none'
+                      : 'bg-brand-600 hover:bg-brand-700 shadow-brand-500/25'
+                  }`}
+                >
+                  <CheckCheck className="w-3.5 h-3.5" />
+                  <span>{isSubmitting ? 'Đang quyết toán...' : 'Xác nhận quyết toán'}</span>
+                </Button>
               ) : (
                 <Button
                   onClick={() => transitionSessionStatus(session.id)}
@@ -1056,15 +1353,10 @@ export const PlaySessionDetailModal: React.FC = () => {
                       <Flag className="w-3.5 h-3.5" />
                       <span>Kết thúc & tính tiền</span>
                     </>
-                  ) : session.status === 'READY' ? (
+                  ) : (
                     <>
                       <Play className="w-3.5 h-3.5" />
                       <span>Bắt đầu đánh</span>
-                    </>
-                  ) : (
-                    <>
-                      <CheckCheck className="w-3.5 h-3.5" />
-                      <span>Chốt thanh toán</span>
                     </>
                   )}
                 </Button>
