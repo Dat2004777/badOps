@@ -14,18 +14,14 @@ import { FinancialMetricsGrid } from "./FinancialMetricsGrid";
 import { navigateDate } from "./dashboardUtils";
 import { cn } from "@/lib/utils";
 
-// Lazy-loaded components to split heavy charts & tables
-const DebtorsSection = React.lazy(() =>
-  import("./DebtorsSection").then((m) => ({ default: m.DebtorsSection }))
-);
+import { DebtorsSection } from "./DebtorsSection";
+import { ShuttleConsumptionTable } from "./ShuttleConsumptionTable";
+import { useBadOps } from "@/context/BadOpsContext";
+
+// Lazy-loaded chart to isolate heavy Recharts bundle
 const ShuttlePriceHistoryChart = React.lazy(() =>
   import("./ShuttlePriceHistoryChart").then((m) => ({
     default: m.ShuttlePriceHistoryChart,
-  }))
-);
-const ShuttleConsumptionTable = React.lazy(() =>
-  import("./ShuttleConsumptionTable").then((m) => ({
-    default: m.ShuttleConsumptionTable,
   }))
 );
 
@@ -39,6 +35,12 @@ const DashboardSectionLoading: React.FC = () => (
 type DashboardSubTab = "sessions_shuttles" | "debtors" | "financial";
 
 export const DashboardView: React.FC = () => {
+  const {
+    getCachedFinancial,
+    setCachedFinancial,
+    getCachedShuttleStats,
+    setCachedShuttleStats,
+  } = useBadOps();
 
   // 3-Subtab state: Phiên & Cầu | Công nợ | Tài chính
   const [activeSubTab, setActiveSubTab] =
@@ -56,9 +58,13 @@ export const DashboardView: React.FC = () => {
   // Data states
   const [realtimeAlerts, setRealtimeAlerts] =
     useState<RealtimeAlertsData | null>(null);
-  const [financial, setFinancial] = useState<FinancialSummaryData | null>(null);
-  const [shuttleStats, setShuttleStats] = useState<ShuttleStatsData | null>(
-    null,
+
+  // Khởi tạo ngay từ Context cache nếu đã có sẵn (0ms render khi chuyển tab hoặc remount!)
+  const [financial, setFinancial] = useState<FinancialSummaryData | null>(() =>
+    getCachedFinancial(finTimeRange, finTargetDate) || null
+  );
+  const [shuttleStats, setShuttleStats] = useState<ShuttleStatsData | null>(() =>
+    getCachedShuttleStats(shuttleTimeRange, shuttleTargetDate) || null
   );
 
   // Loading states
@@ -75,33 +81,49 @@ export const DashboardView: React.FC = () => {
     }
   }, []);
 
-  // Fetch financial summary (Phần 1)
-  const fetchFinancialAnalytics = useCallback(async () => {
+  // Fetch financial summary (Phần 1) - Ưu tiên đọc từ cache
+  const fetchFinancialAnalytics = useCallback(async (force = false) => {
+    const cached = getCachedFinancial(finTimeRange, finTargetDate);
+    if (cached && !force) {
+      setFinancial(cached);
+      setIsLoadingFin(false);
+      return;
+    }
+
     try {
       setIsLoadingFin(true);
       const targetIso = finTargetDate.toISOString();
       const finData = await analyticsApi.getFinancialSummary(finTimeRange, targetIso);
+      setCachedFinancial(finTimeRange, finTargetDate, finData);
       setFinancial(finData);
     } catch (err: any) {
       console.error("Lỗi tải chỉ số tài chính:", err);
     } finally {
       setIsLoadingFin(false);
     }
-  }, [finTimeRange, finTargetDate]);
+  }, [finTimeRange, finTargetDate, getCachedFinancial, setCachedFinancial]);
 
-  // Fetch shuttle stats (Phần 2)
-  const fetchShuttleAnalytics = useCallback(async () => {
+  // Fetch shuttle stats (Phần 2) - Ưu tiên đọc từ cache
+  const fetchShuttleAnalytics = useCallback(async (force = false) => {
+    const cached = getCachedShuttleStats(shuttleTimeRange, shuttleTargetDate);
+    if (cached && !force) {
+      setShuttleStats(cached);
+      setIsLoadingShuttle(false);
+      return;
+    }
+
     try {
       setIsLoadingShuttle(true);
       const targetIso = shuttleTargetDate.toISOString();
       const statsData = await analyticsApi.getShuttleStats(shuttleTimeRange, targetIso);
+      setCachedShuttleStats(shuttleTimeRange, shuttleTargetDate, statsData);
       setShuttleStats(statsData);
     } catch (err: any) {
       console.error("Lỗi tải thống kê kho cầu:", err);
     } finally {
       setIsLoadingShuttle(false);
     }
-  }, [shuttleTimeRange, shuttleTargetDate]);
+  }, [shuttleTimeRange, shuttleTargetDate, getCachedShuttleStats, setCachedShuttleStats]);
 
   // Initial fetch for Realtime alerts (Group A)
   useEffect(() => {
@@ -212,9 +234,7 @@ export const DashboardView: React.FC = () => {
       {/* TAB 2: Công nợ thành viên */}
       {activeSubTab === "debtors" && (
         <div className="space-y-4 pt-1 animate-in fade-in duration-200">
-          <Suspense fallback={<DashboardSectionLoading />}>
-            <DebtorsSection debtorsData={realtimeAlerts?.debtParticipants} />
-          </Suspense>
+          <DebtorsSection debtorsData={realtimeAlerts?.debtParticipants} />
         </div>
       )}
 
@@ -286,12 +306,10 @@ export const DashboardView: React.FC = () => {
             </Suspense>
 
             {/* Bảng phân tích lời/lỗ & tiêu thụ theo từng loại cầu */}
-            <Suspense fallback={<DashboardSectionLoading />}>
-              <ShuttleConsumptionTable
-                items={shuttleStats?.consumptionBreakdown || []}
-                isLoading={isLoadingShuttle}
-              />
-            </Suspense>
+            <ShuttleConsumptionTable
+              items={shuttleStats?.consumptionBreakdown || []}
+              isLoading={isLoadingShuttle}
+            />
           </section>
         </div>
       )}
