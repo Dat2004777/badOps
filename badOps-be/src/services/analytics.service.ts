@@ -142,12 +142,54 @@ export const analyticsService = {
       999
     );
 
-    // 1.1 Khối Tồn kho cầu (Stock Summary)
-    const shuttles = await prisma.shuttle.findMany({
-      where: { isDeleted: false },
-      orderBy: { id: "asc" },
-    });
+    // Truy vấn song song 3 khối dữ liệu độc lập bằng Promise.all
+    const [shuttles, rawSessions, unpaidMembers] = await Promise.all([
+      // 1.1 Khối Tồn kho cầu (Stock Summary)
+      prisma.shuttle.findMany({
+        where: { isDeleted: false },
+        orderBy: { id: "asc" },
+      }),
+      // 1.2 Các phiên đánh cầu từ hôm nay đến 3 ngày tới (loại trừ CANCELLED)
+      prisma.playSession.findMany({
+        where: {
+          startTime: {
+            gte: startOfToday,
+            lte: endOf3DaysAhead,
+          },
+          status: { not: "CANCELLED" },
+        },
+        select: playSessionDetailedSelect,
+        orderBy: { startTime: "asc" },
+      }),
+      // 1.3 Danh sách thành viên còn nợ tiền (Debt Tracker)
+      // Điều kiện: session.status IN ['WAITING_PAYMENT', 'COMPLETED'] AND isPaid = false AND allocatedAmount > 0
+      prisma.playSessionMember.findMany({
+        where: {
+          isPaid: false,
+          amount: { gt: 0 },
+          playSession: {
+            status: { in: ["WAITING_PAYMENT", "COMPLETED"] },
+          },
+        },
+        include: {
+          member: true,
+          playSession: {
+            select: {
+              id: true,
+              startTime: true,
+              endTime: true,
+              status: true,
+              grandTotal: true,
+            },
+          },
+        },
+        orderBy: {
+          playSession: { startTime: "desc" },
+        },
+      }),
+    ]);
 
+    // 1.1 Xử lý dữ liệu Tồn kho cầu
     const totalPieces = shuttles.reduce((sum, s) => sum + (s.remainingQuantity || 0), 0);
     const totalTubes = Number((totalPieces / 12).toFixed(1));
     let alertLevel: "normal" | "warning" | "danger" = "normal";
@@ -173,19 +215,7 @@ export const analyticsService = {
       })),
     };
 
-    // 1.2 Các phiên đánh cầu từ hôm nay đến 3 ngày tới (loại trừ CANCELLED)
-    const rawSessions = await prisma.playSession.findMany({
-      where: {
-        startTime: {
-          gte: startOfToday,
-          lte: endOf3DaysAhead,
-        },
-        status: { not: "CANCELLED" },
-      },
-      select: playSessionDetailedSelect,
-      orderBy: { startTime: "asc" },
-    });
-
+    // 1.2 Xử lý dữ liệu Phiên đánh cầu
     const upcomingSessions = rawSessions.map((s) => ({
       id: s.id,
       startTime: s.startTime.toISOString(),
@@ -222,33 +252,6 @@ export const analyticsService = {
         isManual: Boolean(m.isManual),
       })),
     }));
-
-    // 1.3 Danh sách thành viên còn nợ tiền (Debt Tracker)
-    // Điều kiện: session.status IN ['WAITING_PAYMENT', 'COMPLETED'] AND isPaid = false AND allocatedAmount > 0
-    const unpaidMembers = await prisma.playSessionMember.findMany({
-      where: {
-        isPaid: false,
-        amount: { gt: 0 },
-        playSession: {
-          status: { in: ["WAITING_PAYMENT", "COMPLETED"] },
-        },
-      },
-      include: {
-        member: true,
-        playSession: {
-          select: {
-            id: true,
-            startTime: true,
-            endTime: true,
-            status: true,
-            grandTotal: true,
-          },
-        },
-      },
-      orderBy: {
-        playSession: { startTime: "desc" },
-      },
-    });
 
     const debtorMap = new Map<
       number,
@@ -499,7 +502,7 @@ export const analyticsService = {
   getShuttleStats: async (timeRange: string = "month", targetDateStr?: string) => {
     const { startDate, endDate } = getDateRange(timeRange, targetDateStr);
 
-    // 3.1 Nguồn phiếu nhập kho ShuttleReceipt
+    // 3. Truy vấn song song cả 3 nguồn: Phiên nhập kho, Danh mục cầu, và Tiêu thụ cầu trong phiên
     const receiptWhere: Prisma.ShuttleReceiptWhereInput = {};
     if (startDate && endDate) {
       receiptWhere.importDate = {
@@ -508,13 +511,42 @@ export const analyticsService = {
       };
     }
 
-    const receipts = await prisma.shuttleReceipt.findMany({
-      where: receiptWhere,
-      include: {
-        shuttle: true,
+    const sessionShuttleWhere: Prisma.SessionShuttleWhereInput = {
+      playSession: {
+        status: { in: ["COMPLETED", "WAITING_PAYMENT", "IN_PROGRESS"] },
+        ...(startDate && endDate
+          ? {
+              startTime: {
+                gte: startDate,
+                lte: endDate,
+              },
+            }
+          : {}),
       },
-      orderBy: { importDate: "asc" },
-    });
+    };
+
+    const [receipts, shuttles, sessionShuttles] = await Promise.all([
+      // 3.1 Nguồn phiếu nhập kho ShuttleReceipt
+      prisma.shuttleReceipt.findMany({
+        where: receiptWhere,
+        include: {
+          shuttle: true,
+        },
+        orderBy: { importDate: "asc" },
+      }),
+      // 3.2 Danh mục các loại cầu
+      prisma.shuttle.findMany({
+        where: { isDeleted: false },
+        orderBy: { id: "asc" },
+      }),
+      // 3.3 Cầu đã dùng trong các phiên chơi
+      prisma.sessionShuttle.findMany({
+        where: sessionShuttleWhere,
+        include: {
+          shuttle: true,
+        },
+      }),
+    ]);
 
     // Gom nhóm biểu đồ biến động giá vốn:
     // Nếu chọn 'all' hoặc 'year': gom nhóm theo từng tháng (MM/YYYY)
@@ -570,31 +602,6 @@ export const analyticsService = {
       });
 
     const shuttleNames = Array.from(shuttleNameSet);
-
-    // 3.2 Bảng phân tích lời/lỗ & tiêu thụ theo từng loại cầu
-    const shuttles = await prisma.shuttle.findMany({
-      where: { isDeleted: false },
-      orderBy: { id: "asc" },
-    });
-
-    const sessionShuttles = await prisma.sessionShuttle.findMany({
-      where: {
-        playSession: {
-          status: { in: ["COMPLETED", "WAITING_PAYMENT", "IN_PROGRESS"] },
-          ...(startDate && endDate
-            ? {
-                startTime: {
-                  gte: startDate,
-                  lte: endDate,
-                },
-              }
-            : {}),
-        },
-      },
-      include: {
-        shuttle: true,
-      },
-    });
 
     const usageMap = new Map<number, { totalUsed: number; revenue: number; cost: number }>();
     sessionShuttles.forEach((su) => {

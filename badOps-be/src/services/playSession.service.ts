@@ -118,87 +118,102 @@ export const playSessionService = {
       const end = new Date(data.endTime).getTime();
       const durationHours = (end - start) / (1000 * 60 * 60);
 
-      let totalCourtFee = 0;
-      const courtItemsToCreate = [];
+      // 1. Kiểm tra trùng lặp ID đầu vào
       const seenCourtIds = new Set<number>();
-
       for (const item of data.courts) {
         if (seenCourtIds.has(item.courtId)) {
           throw new Error(`Sân ID ${item.courtId} bị chọn trùng lặp`);
         }
         seenCourtIds.add(item.courtId);
-
-        const court = await tx.court.findUnique({
-          select: { id: true, courtName: true, pricePerHour: true, isDeleted: true },
-          where: { id: item.courtId },
-        });
-
-        if (!court) {
-          throw new Error(`Sân ID ${item.courtId} không tồn tại`);
-        }
-
-        if (court.isDeleted) {
-          throw new Error(`Sân "${court.courtName}" đã bị xóa khỏi hệ thống`);
-        }
-
-        const rate = item.pricePerHour !== undefined ? item.pricePerHour : court.pricePerHour;
-        const courtFee = Math.round(durationHours * rate);
-        totalCourtFee += courtFee;
-
-        courtItemsToCreate.push({
-          courtId: item.courtId,
-          pricePerHour: rate,
-          totalCourtFee: courtFee,
-        });
       }
 
-      // 2. Lấy giá bán gốc từ bảng Shuttle và snapshot vào SessionShuttle
-      let totalShuttlecockFee = 0;
-      const shuttleItemsToCreate = [];
       const seenShuttleIds = new Set<number>();
-
       for (const item of data.shuttlesUsed) {
         if (seenShuttleIds.has(item.shuttleId)) {
           throw new Error(`Loại cầu ID ${item.shuttleId} bị chọn trùng lặp`);
         }
         seenShuttleIds.add(item.shuttleId);
-
-        const shuttle = await tx.shuttle.findUnique({
-          select: { id: true, shuttleName: true, pieceSellPrice: true, remainingQuantity: true, isDeleted: true },
-          where: { id: item.shuttleId },
-        });
-
-        if (!shuttle) {
-          throw new Error(`Loại cầu ID ${item.shuttleId} không tồn tại`);
-        }
-
-        if (shuttle.isDeleted) {
-          throw new Error(`Loại cầu "${shuttle.shuttleName}" đã bị ngừng sử dụng`);
-        }
-
-        if (shuttle.remainingQuantity <= 0) {
-          throw new Error(`Loại cầu "${shuttle.shuttleName}" đã hết trong kho (tồn: 0 quả)`);
-        }
-
-        if (shuttle.remainingQuantity < item.quantity) {
-          throw new Error(`Kho không đủ cầu "${shuttle.shuttleName}" (tồn kho: ${shuttle.remainingQuantity}, yêu cầu: ${item.quantity})`);
-        }
-
-        if (shuttle.pieceSellPrice === null || shuttle.pieceSellPrice === undefined) {
-          throw new Error(`Loại cầu "${shuttle.shuttleName}" chưa được cấu hình giá bán (pieceSellPrice)`);
-        }
-
-        const unitPrice = shuttle.pieceSellPrice;
-        const itemTotal = item.quantity * unitPrice;
-        totalShuttlecockFee += itemTotal;
-
-        shuttleItemsToCreate.push({
-          shuttleId: item.shuttleId,
-          quantity: item.quantity,
-          pricePerPiece: unitPrice,
-          totalPrice: itemTotal,
-        });
       }
+
+      // 2. Chạy song song xác thực sân, kiểm tra cầu và resolve danh tính thành viên
+      const [courtResults, shuttleResults, resolvedMemberIds] = await Promise.all([
+        Promise.all(
+          data.courts.map(async (item) => {
+            const court = await tx.court.findUnique({
+              select: { id: true, courtName: true, pricePerHour: true, isDeleted: true },
+              where: { id: item.courtId },
+            });
+
+            if (!court) {
+              throw new Error(`Sân ID ${item.courtId} không tồn tại`);
+            }
+
+            if (court.isDeleted) {
+              throw new Error(`Sân "${court.courtName}" đã bị xóa khỏi hệ thống`);
+            }
+
+            const rate = item.pricePerHour !== undefined ? item.pricePerHour : court.pricePerHour;
+            const courtFee = Math.round(durationHours * rate);
+
+            return {
+              itemToCreate: {
+                courtId: item.courtId,
+                pricePerHour: rate,
+                totalCourtFee: courtFee,
+              },
+              courtFee,
+            };
+          })
+        ),
+        Promise.all(
+          data.shuttlesUsed.map(async (item) => {
+            const shuttle = await tx.shuttle.findUnique({
+              select: { id: true, shuttleName: true, pieceSellPrice: true, remainingQuantity: true, isDeleted: true },
+              where: { id: item.shuttleId },
+            });
+
+            if (!shuttle) {
+              throw new Error(`Loại cầu ID ${item.shuttleId} không tồn tại`);
+            }
+
+            if (shuttle.isDeleted) {
+              throw new Error(`Loại cầu "${shuttle.shuttleName}" đã bị ngừng sử dụng`);
+            }
+
+            if (shuttle.remainingQuantity <= 0) {
+              throw new Error(`Loại cầu "${shuttle.shuttleName}" đã hết trong kho (tồn: 0 quả)`);
+            }
+
+            if (shuttle.remainingQuantity < item.quantity) {
+              throw new Error(`Kho không đủ cầu "${shuttle.shuttleName}" (tồn kho: ${shuttle.remainingQuantity}, yêu cầu: ${item.quantity})`);
+            }
+
+            if (shuttle.pieceSellPrice === null || shuttle.pieceSellPrice === undefined) {
+              throw new Error(`Loại cầu "${shuttle.shuttleName}" chưa được cấu hình giá bán (pieceSellPrice)`);
+            }
+
+            const unitPrice = shuttle.pieceSellPrice;
+            const itemTotal = item.quantity * unitPrice;
+
+            return {
+              itemToCreate: {
+                shuttleId: item.shuttleId,
+                quantity: item.quantity,
+                pricePerPiece: unitPrice,
+                totalPrice: itemTotal,
+              },
+              itemTotal,
+            };
+          })
+        ),
+        Promise.all(data.members.map((m) => resolveMemberId(tx, m))),
+      ]);
+
+      const courtItemsToCreate = courtResults.map((r) => r.itemToCreate);
+      const totalCourtFee = courtResults.reduce((sum, r) => sum + r.courtFee, 0);
+
+      const shuttleItemsToCreate = shuttleResults.map((r) => r.itemToCreate);
+      const totalShuttlecockFee = shuttleResults.reduce((sum, r) => sum + r.itemTotal, 0);
 
       // 3. Tính tổng chi phí buổi chơi
       const grandTotal = totalCourtFee + totalShuttlecockFee + data.totalServiceFee;
@@ -216,7 +231,7 @@ export const playSessionService = {
 
       for (let i = 0; i < memberCount; i++) {
         const m = data.members[i];
-        const resolvedId = await resolveMemberId(tx, m);
+        const resolvedId = resolvedMemberIds[i];
 
         if (seenMemberIds.has(resolvedId)) {
           throw new Error(`Thành viên ID ${resolvedId} bị trùng lặp trong buổi chơi`);
@@ -286,103 +301,122 @@ export const playSessionService = {
       const end = new Date(data.endTime).getTime();
       const durationHours = (end - start) / (1000 * 60 * 60);
 
-      let totalCourtFee = 0;
-      const courtItemsToCreate = [];
+      // 1. Kiểm tra trùng lặp ID đầu vào
       const seenCourtIds = new Set<number>();
-
       for (const item of data.courts) {
         if (seenCourtIds.has(item.courtId)) {
           throw new Error(`Sân ID ${item.courtId} bị chọn trùng lặp`);
         }
         seenCourtIds.add(item.courtId);
-
-        const court = await tx.court.findUnique({
-          select: { id: true, courtName: true, pricePerHour: true, isDeleted: true },
-          where: { id: item.courtId },
-        });
-
-        if (!court) {
-          throw new Error(`Sân ID ${item.courtId} không tồn tại`);
-        }
-
-        if (court.isDeleted) {
-          throw new Error(`Sân "${court.courtName}" đã bị xóa khỏi hệ thống`);
-        }
-
-        const rate = item.pricePerHour !== undefined ? item.pricePerHour : court.pricePerHour;
-        const courtFee = Math.round(durationHours * rate);
-        totalCourtFee += courtFee;
-
-        courtItemsToCreate.push({
-          courtId: item.courtId,
-          pricePerHour: rate,
-          totalCourtFee: courtFee,
-        });
       }
 
-      // 3. Snapshot đơn giá & trừ kho (CHỈ trừ khi chốt sang COMPLETED)
-      let totalShuttlecockFee = 0;
-      const shuttleItemsToCreate = [];
       const seenShuttleIds = new Set<number>();
-
       for (const item of data.shuttlesUsed) {
         if (seenShuttleIds.has(item.shuttleId)) {
           throw new Error(`Loại cầu ID ${item.shuttleId} bị chọn trùng lặp`);
         }
         seenShuttleIds.add(item.shuttleId);
+      }
 
-        const shuttle = await tx.shuttle.findUnique({
-          select: {
-            id: true,
-            shuttleName: true,
-            pieceSellPrice: true,
-            remainingQuantity: true,
-            isDeleted: true,
-          },
-          where: { id: item.shuttleId },
-        });
+      // 2. Chạy song song xác thực sân, kiểm tra cầu và resolve danh tính thành viên
+      const [courtResults, shuttleResults, resolvedMemberIds] = await Promise.all([
+        Promise.all(
+          data.courts.map(async (item) => {
+            const court = await tx.court.findUnique({
+              select: { id: true, courtName: true, pricePerHour: true, isDeleted: true },
+              where: { id: item.courtId },
+            });
 
-        if (!shuttle) {
-          throw new Error(`Loại cầu ID ${item.shuttleId} không tồn tại`);
-        }
+            if (!court) {
+              throw new Error(`Sân ID ${item.courtId} không tồn tại`);
+            }
 
-        if (shuttle.isDeleted) {
-          throw new Error(`Loại cầu "${shuttle.shuttleName}" đã bị ngừng sử dụng`);
-        }
+            if (court.isDeleted) {
+              throw new Error(`Sân "${court.courtName}" đã bị xóa khỏi hệ thống`);
+            }
 
-        if (shuttle.pieceSellPrice === null || shuttle.pieceSellPrice === undefined) {
-          throw new Error(`Loại cầu "${shuttle.shuttleName}" chưa được cấu hình giá bán`);
-        }
+            const rate = item.pricePerHour !== undefined ? item.pricePerHour : court.pricePerHour;
+            const courtFee = Math.round(durationHours * rate);
 
-        // Kiểm tra tồn kho
-        if (shuttle.remainingQuantity <= 0) {
-          throw new Error(`Loại cầu "${shuttle.shuttleName}" đã hết trong kho (tồn: 0 quả)`);
-        }
+            return {
+              itemToCreate: {
+                courtId: item.courtId,
+                pricePerHour: rate,
+                totalCourtFee: courtFee,
+              },
+              courtFee,
+            };
+          })
+        ),
+        Promise.all(
+          data.shuttlesUsed.map(async (item) => {
+            const shuttle = await tx.shuttle.findUnique({
+              select: {
+                id: true,
+                shuttleName: true,
+                pieceSellPrice: true,
+                remainingQuantity: true,
+                isDeleted: true,
+              },
+              where: { id: item.shuttleId },
+            });
 
-        if (shuttle.remainingQuantity < item.quantity) {
-          throw new Error(`Kho không đủ cầu "${shuttle.shuttleName}" (tồn kho: ${shuttle.remainingQuantity}, cần: ${item.quantity})`);
-        }
+            if (!shuttle) {
+              throw new Error(`Loại cầu ID ${item.shuttleId} không tồn tại`);
+            }
 
-        const unitPrice = shuttle.pieceSellPrice;
-        const itemTotal = item.quantity * unitPrice;
-        totalShuttlecockFee += itemTotal;
+            if (shuttle.isDeleted) {
+              throw new Error(`Loại cầu "${shuttle.shuttleName}" đã bị ngừng sử dụng`);
+            }
 
-        shuttleItemsToCreate.push({
-          shuttleId: item.shuttleId,
-          quantity: item.quantity,
-          pricePerPiece: unitPrice,
-          totalPrice: itemTotal,
-        });
+            if (shuttle.pieceSellPrice === null || shuttle.pieceSellPrice === undefined) {
+              throw new Error(`Loại cầu "${shuttle.shuttleName}" chưa được cấu hình giá bán`);
+            }
 
-        // Chính thức trừ kho
-        if (data.status === "COMPLETED") {
-          await tx.shuttle.update({
-            where: { id: item.shuttleId },
-            data: {
-              remainingQuantity: { decrement: item.quantity },
-            },
-          });
-        }
+            // Kiểm tra tồn kho
+            if (shuttle.remainingQuantity <= 0) {
+              throw new Error(`Loại cầu "${shuttle.shuttleName}" đã hết trong kho (tồn: 0 quả)`);
+            }
+
+            if (shuttle.remainingQuantity < item.quantity) {
+              throw new Error(`Kho không đủ cầu "${shuttle.shuttleName}" (tồn kho: ${shuttle.remainingQuantity}, cần: ${item.quantity})`);
+            }
+
+            const unitPrice = shuttle.pieceSellPrice;
+            const itemTotal = item.quantity * unitPrice;
+
+            return {
+              itemToCreate: {
+                shuttleId: item.shuttleId,
+                quantity: item.quantity,
+                pricePerPiece: unitPrice,
+                totalPrice: itemTotal,
+              },
+              itemTotal,
+            };
+          })
+        ),
+        Promise.all(data.members.map((m) => resolveMemberId(tx, m))),
+      ]);
+
+      const courtItemsToCreate = courtResults.map((r) => r.itemToCreate);
+      const totalCourtFee = courtResults.reduce((sum, r) => sum + r.courtFee, 0);
+
+      const shuttleItemsToCreate = shuttleResults.map((r) => r.itemToCreate);
+      const totalShuttlecockFee = shuttleResults.reduce((sum, r) => sum + r.itemTotal, 0);
+
+      // Trừ kho song song nếu chuyển sang COMPLETED
+      if (data.status === "COMPLETED") {
+        await Promise.all(
+          data.shuttlesUsed.map((item) =>
+            tx.shuttle.update({
+              where: { id: item.shuttleId },
+              data: {
+                remainingQuantity: { decrement: item.quantity },
+              },
+            })
+          )
+        );
       }
 
       // 4. Tính tổng chi phí
@@ -402,7 +436,7 @@ export const playSessionService = {
 
       for (let i = 0; i < memberCount; i++) {
         const m = data.members[i];
-        const resolvedId = await resolveMemberId(tx, m);
+        const resolvedId = resolvedMemberIds[i];
 
         if (seenMemberIds.has(resolvedId)) {
           throw new Error(`Thành viên ID ${resolvedId} bị trùng lặp trong buổi chơi`);
@@ -430,10 +464,12 @@ export const playSessionService = {
         );
       }
 
-      // 6. Làm mới quan hệ con
-      await tx.playSessionCourt.deleteMany({ where: { playSessionId: id } });
-      await tx.playSessionMember.deleteMany({ where: { playSessionId: id } });
-      await tx.sessionShuttle.deleteMany({ where: { playSessionId: id } });
+      // 6. Làm mới quan hệ con - chạy song song bằng Promise.all
+      await Promise.all([
+        tx.playSessionCourt.deleteMany({ where: { playSessionId: id } }),
+        tx.playSessionMember.deleteMany({ where: { playSessionId: id } }),
+        tx.sessionShuttle.deleteMany({ where: { playSessionId: id } }),
+      ]);
 
       // 7. Cập nhật bản ghi cha
       return await tx.playSession.update({
@@ -504,9 +540,11 @@ export const playSessionService = {
         throw new Error("Chỉ có thể xóa các buổi chơi đã hủy");
       }
 
-      await tx.playSessionCourt.deleteMany({ where: { playSessionId: id } });
-      await tx.playSessionMember.deleteMany({ where: { playSessionId: id } });
-      await tx.sessionShuttle.deleteMany({ where: { playSessionId: id } });
+      await Promise.all([
+        tx.playSessionCourt.deleteMany({ where: { playSessionId: id } }),
+        tx.playSessionMember.deleteMany({ where: { playSessionId: id } }),
+        tx.sessionShuttle.deleteMany({ where: { playSessionId: id } }),
+      ]);
 
       return await tx.playSession.delete({
         where: { id },
