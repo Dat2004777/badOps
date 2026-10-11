@@ -81,6 +81,7 @@ export const PlaySessionDetailModal: React.FC = () => {
   // Cancellation view
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showSettlementConfirm, setShowSettlementConfirm] = useState(false);
 
   useEffect(() => {
     if (session && isOpen) {
@@ -135,6 +136,7 @@ export const PlaySessionDetailModal: React.FC = () => {
       setIsAddMemberOpen(false);
       setShowCancelConfirm(false);
       setShowDeleteConfirm(false);
+      setShowSettlementConfirm(false);
       setIsSubmitting(false);
     }
   }, [session?.id, isOpen, (session?.members || []).length]);
@@ -620,7 +622,8 @@ export const PlaySessionDetailModal: React.FC = () => {
   );
 
   return (
-    <Dialog isOpen={isOpen} onClose={closeSessionDetail} maxWidth="sm:max-w-[420px]">
+    <>
+      <Dialog isOpen={isOpen} onClose={closeSessionDetail} maxWidth="sm:max-w-[420px]">
       {/* Header Modal */}
       <DialogHeader onClose={closeSessionDetail}>
         <div className="space-y-2.5">
@@ -1364,7 +1367,7 @@ export const PlaySessionDetailModal: React.FC = () => {
                 </Button>
               ) : session.status === 'WAITING_PAYMENT' ? (
                 <Button
-                  onClick={handleConfirmSettlement}
+                  onClick={() => setShowSettlementConfirm(true)}
                   disabled={diff < 0 || isSubmitting}
                   className={`flex-1 py-2.5 text-xs font-bold text-white shadow-md flex items-center justify-center gap-1.5 ${
                     diff < 0 || isSubmitting
@@ -1373,7 +1376,7 @@ export const PlaySessionDetailModal: React.FC = () => {
                   }`}
                 >
                   <CheckCheck className="w-3.5 h-3.5" />
-                  <span>{isSubmitting ? 'Đang quyết toán...' : 'Xác nhận quyết toán'}</span>
+                  <span>Xác nhận quyết toán</span>
                 </Button>
               ) : (
                 <Button
@@ -1489,5 +1492,80 @@ export const PlaySessionDetailModal: React.FC = () => {
         )}
       </DialogFooter>
     </Dialog>
+
+    {/* Dialog xác nhận quyết toán */}
+    <Dialog
+      isOpen={showSettlementConfirm}
+      onClose={() => !isSubmitting && setShowSettlementConfirm(false)}
+      maxWidth="sm:max-w-[380px]"
+    >
+      <DialogHeader onClose={() => !isSubmitting && setShowSettlementConfirm(false)}>
+        <div className="flex items-center gap-2.5 pr-8">
+          <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100 shadow-sm">
+            <CheckCheck className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className="font-extrabold text-slate-800 text-sm">
+              Xác nhận quyết toán
+            </h3>
+            <span className="text-[10px] font-semibold text-slate-400">
+              Chốt hóa đơn & hoàn tất buổi chơi
+            </span>
+          </div>
+        </div>
+      </DialogHeader>
+
+      <DialogContent className="p-4 space-y-3 text-xs">
+        <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100 space-y-2">
+          <div className="flex justify-between items-center text-slate-600">
+            <span>Thời gian:</span>
+            <span className="font-bold text-slate-800">{timeRange} ({dateStr})</span>
+          </div>
+          <div className="flex justify-between items-center text-slate-600">
+            <span>Số người tham gia:</span>
+            <span className="font-bold text-slate-800">{totalMembersCount} người</span>
+          </div>
+          <div className="h-px bg-slate-200/80 my-1" />
+          <div className="flex justify-between items-center">
+            <span className="font-bold text-slate-700">Tổng hóa đơn:</span>
+            <span className="font-black text-sm text-emerald-600">
+              {formatVND(computedGrandTotal)}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-start gap-2 p-2.5 bg-amber-50 border border-amber-200/80 rounded-xl text-amber-900 text-[11px] leading-relaxed">
+          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <span>
+            Sau khi xác nhận, buổi chơi sẽ chuyển sang trạng thái <b>Đã xong</b>.
+          </span>
+        </div>
+      </DialogContent>
+
+      <DialogFooter className="p-3 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setShowSettlementConfirm(false)}
+          disabled={isSubmitting}
+          className="px-3.5 py-2 text-xs font-semibold"
+        >
+          Quay lại
+        </Button>
+        <Button
+          size="sm"
+          onClick={async () => {
+            await handleConfirmSettlement();
+            setShowSettlementConfirm(false);
+          }}
+          disabled={isSubmitting}
+          className="px-4 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm flex items-center gap-1.5"
+        >
+          <CheckCheck className="w-3.5 h-3.5" />
+          <span>{isSubmitting ? 'Đang quyết toán...' : 'Đồng ý quyết toán'}</span>
+        </Button>
+      </DialogFooter>
+    </Dialog>
+  </>
   );
 };
