@@ -7,7 +7,6 @@ import {
   ShuttleStatsData,
 } from "@/types";
 import { analyticsApi } from "@/services/analyticsApi";
-import { useBadOps } from "@/context/BadOpsContext";
 import { TimeFilterControl } from "./TimeFilterControl";
 import { StockAlertCard } from "./StockAlertCard";
 import { UpcomingSessionsSection } from "./UpcomingSessionsSection";
@@ -40,7 +39,6 @@ const DashboardSectionLoading: React.FC = () => (
 type DashboardSubTab = "sessions_shuttles" | "debtors" | "financial";
 
 export const DashboardView: React.FC = () => {
-  const { sessions, shuttles } = useBadOps();
 
   // 3-Subtab state: Phiên & Cầu | Công nợ | Tài chính
   const [activeSubTab, setActiveSubTab] =
@@ -105,24 +103,24 @@ export const DashboardView: React.FC = () => {
     }
   }, [shuttleTimeRange, shuttleTargetDate]);
 
-  // Initial and reactive fetch for Realtime alerts (Group A)
+  // Initial fetch for Realtime alerts (Group A)
   useEffect(() => {
     fetchRealtimeAlerts();
-  }, [fetchRealtimeAlerts, sessions, shuttles]);
+  }, [fetchRealtimeAlerts]);
 
   // Lazy-load API for Financial metrics: only when subtab is financial
   useEffect(() => {
     if (activeSubTab === "financial") {
       fetchFinancialAnalytics();
     }
-  }, [fetchFinancialAnalytics, activeSubTab, sessions, shuttles]);
+  }, [fetchFinancialAnalytics, activeSubTab]);
 
   // Lazy-load API for Shuttle stats: only when subtab is financial
   useEffect(() => {
     if (activeSubTab === "financial") {
       fetchShuttleAnalytics();
     }
-  }, [fetchShuttleAnalytics, activeSubTab, sessions, shuttles]);
+  }, [fetchShuttleAnalytics, activeSubTab]);
 
   // Handlers for Phần 1
   const handleNavigateFin = (dir: "prev" | "next") => {
