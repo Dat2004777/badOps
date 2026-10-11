@@ -29,7 +29,12 @@ export const Header: React.FC = () => {
             <Feather className="w-5 h-5 text-emerald-950 stroke-[2.5]" />
           </div>
           <div className="min-w-0">
-            <h1 className="font-extrabold text-base tracking-tight leading-tight text-white">BadOps</h1>
+            <div className="flex items-center gap-1.5">
+              <h1 className="font-extrabold text-base tracking-tight leading-tight text-white">BadOps</h1>
+              <span className="text-[10px] font-extrabold text-emerald-300 bg-white/15 px-1.5 py-0.5 rounded-md border border-white/15 leading-none shadow-sm">
+                v1.0
+              </span>
+            </div>
             <p className="text-[11px] text-emerald-200/90 font-medium capitalize truncate">
               {formatCurrentDateHeader()}
             </p>
