@@ -16,12 +16,14 @@ import { useBadOps } from '@/context/BadOpsContext';
 import { cleanNumber, formatVND } from '@/utils/formatters';
 
 interface SelectedCourtItem {
+  _uid?: string;
   courtId: number;
   courtName: string;
   pricePerHour: number;
 }
 
 interface SelectedShuttleItem {
+  _uid?: string;
   shuttleId: number;
   shuttleName: string;
   quantity: number;
@@ -93,6 +95,7 @@ export const NewPlaySessionModal: React.FC = () => {
       if (clubCourts.length > 0) {
         setSelectedCourts([
           {
+            _uid: `court-${Date.now()}-${Math.random()}`,
             courtId: clubCourts[0].id,
             courtName: clubCourts[0].courtName,
             pricePerHour: clubCourts[0].pricePerHour,
@@ -188,6 +191,7 @@ export const NewPlaySessionModal: React.FC = () => {
       setSelectedCourts((prev) => [
         ...prev,
         {
+          _uid: `court-${Date.now()}-${Math.random()}`,
           courtId: matched.id,
           courtName: matched.courtName,
           pricePerHour: rate,
@@ -199,6 +203,7 @@ export const NewPlaySessionModal: React.FC = () => {
       setSelectedCourts((prev) => [
         ...prev,
         {
+          _uid: `court-${Date.now()}-${Math.random()}`,
           courtId: tempId,
           courtName: trimmed,
           pricePerHour: rate,
@@ -229,9 +234,10 @@ export const NewPlaySessionModal: React.FC = () => {
     setSelectedCourts((prev) =>
       prev.map((c, idx) => {
         if (idx !== index) return c;
+        const fallbackCourtId = c.courtId < 0 ? c.courtId : -Date.now();
         return {
           ...c,
-          courtId: matched ? matched.id : (c.courtId > 0 && c.courtName.toLowerCase() === trimmed.toLowerCase() ? c.courtId : -Date.now()),
+          courtId: matched ? matched.id : fallbackCourtId,
           courtName: newName,
           pricePerHour: matched ? matched.pricePerHour : c.pricePerHour,
         };
@@ -288,6 +294,7 @@ export const NewPlaySessionModal: React.FC = () => {
       setSelectedShuttles((prev) => [
         ...prev,
         {
+          _uid: `shuttle-${Date.now()}-${Math.random()}`,
           shuttleId,
           shuttleName: shuttle.shuttleName,
           quantity: qty,
@@ -309,9 +316,10 @@ export const NewPlaySessionModal: React.FC = () => {
     setSelectedShuttles((prev) =>
       prev.map((s, idx) => {
         if (idx !== index) return s;
+        const fallbackShuttleId = s.shuttleId < 0 ? s.shuttleId : -Date.now();
         return {
           ...s,
-          shuttleId: matched ? matched.id : (s.shuttleId > 0 && s.shuttleName.toLowerCase() === trimmed.toLowerCase() ? s.shuttleId : -Date.now()),
+          shuttleId: matched ? matched.id : fallbackShuttleId,
           shuttleName: newName,
           pricePerPiece: matched && matched.pieceSellPrice ? matched.pieceSellPrice : s.pricePerPiece,
         };
@@ -635,7 +643,7 @@ export const NewPlaySessionModal: React.FC = () => {
             ) : (
               selectedCourts.map((court, idx) => (
                 <div
-                  key={court.courtId || idx}
+                  key={court._uid || court.courtId || idx}
                   className="flex justify-between items-center p-1.5 bg-white rounded-lg border border-slate-200/80 gap-2"
                 >
                   <div className="min-w-0 flex-1">
@@ -795,7 +803,7 @@ export const NewPlaySessionModal: React.FC = () => {
             ) : (
               selectedShuttles.map((item, idx) => (
                 <div
-                  key={item.shuttleId || idx}
+                  key={item._uid || item.shuttleId || idx}
                   className="flex justify-between items-center p-1.5 bg-white rounded-lg border border-slate-200/80 gap-2"
                 >
                   <div className="min-w-0 flex-1">
