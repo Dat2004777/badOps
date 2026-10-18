@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { ReceiptText, Calculator, Check, Loader2 } from 'lucide-react';
+import { ReceiptText, Calculator, Check, Loader2, AlertTriangle } from 'lucide-react';
 import { Dialog, DialogHeader, DialogContent, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { useBadOps } from '@/context/BadOpsContext';
 import { shuttleApi } from '@/services/shuttleApi';
-import { cleanNumber, formatVND } from '@/utils/formatters';
+import { cleanNumber, formatVND, formatDateOnly } from '@/utils/formatters';
 
 export const NewReceiptModal: React.FC = () => {
   const { isNewReceiptModalOpen, closeNewReceiptModal, shuttles, createReceipt, refreshShuttles } = useBadOps();
@@ -14,6 +14,7 @@ export const NewReceiptModal: React.FC = () => {
   const [totalAmountStr, setTotalAmountStr] = useState('');
   const [importDate, setImportDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
 
   useEffect(() => {
     if (isNewReceiptModalOpen) {
@@ -27,6 +28,7 @@ export const NewReceiptModal: React.FC = () => {
       setTotalAmountStr('');
       setImportDate(new Date().toISOString().split('T')[0]);
       setIsSubmitting(false);
+      setShowConfirm(false);
     }
   }, [isNewReceiptModalOpen, shuttles]);
 
@@ -45,9 +47,12 @@ export const NewReceiptModal: React.FC = () => {
     setTotalAmountStr(raw ? parseInt(raw, 10).toLocaleString('vi-VN') : '');
   };
 
+  const isAmountValid = totalAmountStr.trim() !== '' && totalAmountNum >= 0;
+  const isFormValid = Boolean(shuttleName.trim() && tubeQtyNum > 0 && isAmountValid && !isSubmitting);
+
   const handleSave = async () => {
     const trimmedName = shuttleName.trim();
-    if (!trimmedName || !tubeQtyNum || !totalAmountNum || isSubmitting) return;
+    if (!trimmedName || !tubeQtyNum || !isAmountValid || isSubmitting) return;
     setIsSubmitting(true);
     try {
       let finalShuttleId = matchedShuttle?.id;
@@ -71,7 +76,8 @@ export const NewReceiptModal: React.FC = () => {
   };
 
   return (
-    <Dialog isOpen={isNewReceiptModalOpen} onClose={() => !isSubmitting && closeNewReceiptModal()} maxWidth="sm:max-w-[380px]">
+    <>
+      <Dialog isOpen={isNewReceiptModalOpen} onClose={() => !isSubmitting && closeNewReceiptModal()} maxWidth="sm:max-w-[380px]">
       <DialogHeader onClose={() => !isSubmitting && closeNewReceiptModal()}>
         <div className="flex items-center gap-2">
           <div className="w-8 h-8 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center text-sm font-bold">
@@ -198,13 +204,99 @@ export const NewReceiptModal: React.FC = () => {
 
       <DialogFooter>
         <Button
-          onClick={handleSave}
-          disabled={!shuttleName.trim() || !tubeQtyNum || !totalAmountNum || isSubmitting}
+          onClick={() => setShowConfirm(true)}
+          disabled={!isFormValid}
           className={`w-full py-2.5 text-xs flex items-center justify-center gap-1.5 ${
-            shuttleName.trim() && tubeQtyNum && totalAmountNum && !isSubmitting
+            isFormValid
               ? 'bg-brand-600 hover:bg-brand-700 text-white shadow-md shadow-brand-500/30'
               : 'bg-slate-200 text-slate-400 cursor-not-allowed'
           }`}
+        >
+          <Check className="w-3.5 h-3.5" />
+          <span>Lưu Phiếu Nhập</span>
+        </Button>
+      </DialogFooter>
+    </Dialog>
+
+    {/* Dialog xác nhận lưu phiếu nhập */}
+    <Dialog
+      isOpen={showConfirm}
+      onClose={() => !isSubmitting && setShowConfirm(false)}
+      maxWidth="sm:max-w-[380px]"
+    >
+      <DialogHeader onClose={() => !isSubmitting && setShowConfirm(false)}>
+        <div className="flex items-center gap-2.5 pr-8">
+          <div className="w-8 h-8 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0 border border-teal-100 shadow-sm">
+            <ReceiptText className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className="font-extrabold text-slate-800 text-sm">
+              Xác nhận lưu phiếu nhập
+            </h3>
+            <span className="text-[10px] font-semibold text-slate-400">
+              Cập nhật kho cầu & chi phí nhập
+            </span>
+          </div>
+        </div>
+      </DialogHeader>
+
+      <DialogContent className="p-4 space-y-3 text-xs">
+        <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100 space-y-2">
+          <div className="flex justify-between items-center text-slate-600">
+            <span>Loại cầu:</span>
+            <span className="font-bold text-slate-800">{shuttleName.trim()}</span>
+          </div>
+          <div className="flex justify-between items-center text-slate-600">
+            <span>Số lượng nhập:</span>
+            <span className="font-bold text-slate-800">
+              {tubeQtyNum} ống ({tubeQtyNum * piecesPerTube} quả)
+            </span>
+          </div>
+          <div className="flex justify-between items-center text-slate-600">
+            <span>Đơn giá nhập:</span>
+            <span className="font-bold text-slate-800">
+              {formatVND(tubePrice)}/ống ({formatVND(pieceCost)}/quả)
+            </span>
+          </div>
+          <div className="flex justify-between items-center text-slate-600">
+            <span>Ngày nhập:</span>
+            <span className="font-bold text-slate-800">{formatDateOnly(importDate)}</span>
+          </div>
+          <div className="h-px bg-slate-200/80 my-1" />
+          <div className="flex justify-between items-center">
+            <span className="font-bold text-slate-700">Tổng tiền thanh toán:</span>
+            <span className="font-black text-sm text-emerald-600">
+              {formatVND(totalAmountNum)}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-start gap-2 p-2.5 bg-amber-50 border border-amber-200/80 rounded-xl text-amber-900 text-[11px] leading-relaxed">
+          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <span>
+            Sau khi xác nhận, kho cầu sẽ được cộng thêm <b>{tubeQtyNum * piecesPerTube} quả ({tubeQtyNum} ống)</b> vào tồn kho của <b>{shuttleName.trim()}</b>.
+          </span>
+        </div>
+      </DialogContent>
+
+      <DialogFooter className="p-3 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setShowConfirm(false)}
+          disabled={isSubmitting}
+          className="px-3.5 py-2 text-xs font-semibold"
+        >
+          Quay lại
+        </Button>
+        <Button
+          size="sm"
+          onClick={async () => {
+            await handleSave();
+            setShowConfirm(false);
+          }}
+          disabled={isSubmitting}
+          className="px-4 py-2 text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white shadow-sm flex items-center gap-1.5"
         >
           {isSubmitting ? (
             <>
@@ -214,11 +306,12 @@ export const NewReceiptModal: React.FC = () => {
           ) : (
             <>
               <Check className="w-3.5 h-3.5" />
-              <span>Lưu Phiếu Nhập</span>
+              <span>Đồng ý lưu</span>
             </>
           )}
         </Button>
       </DialogFooter>
     </Dialog>
+  </>
   );
 };

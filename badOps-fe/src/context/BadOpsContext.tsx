@@ -9,6 +9,9 @@ import {
   ShuttleSubTabType,
   SessionCourtItem,
   SessionStatus,
+  FinancialSummaryData,
+  ShuttleStatsData,
+  TimeRangeFilter,
 } from '@/types';
 
 import { ToastType } from '@/components/ui/toast';
@@ -153,7 +156,33 @@ interface BadOpsContextType {
   // Helper
   getCourtName: (courtId: number) => string;
   getSessionCourtsDisplay: (session: PlaySession) => string;
+
+  // Financial Subtab Cache
+  getCachedFinancial: (timeRange: TimeRangeFilter, targetDate: Date | string) => FinancialSummaryData | undefined;
+  setCachedFinancial: (timeRange: TimeRangeFilter, targetDate: Date | string, data: FinancialSummaryData) => void;
+  getCachedShuttleStats: (timeRange: TimeRangeFilter, targetDate: Date | string) => ShuttleStatsData | undefined;
+  setCachedShuttleStats: (timeRange: TimeRangeFilter, targetDate: Date | string, data: ShuttleStatsData) => void;
+  invalidateFinancialCache: () => void;
 }
+
+export const getPeriodCacheKey = (range: TimeRangeFilter, targetDate: Date | string): string => {
+  const d = new Date(targetDate);
+  const year = d.getFullYear();
+  const month = d.getMonth() + 1;
+  const date = d.getDate();
+
+  switch (range) {
+    case 'month':
+      return `month_${year}-${month}`;
+    case 'year':
+      return `year_${year}`;
+    case 'all':
+      return 'all';
+    case 'day':
+    default:
+      return `day_${year}-${month}-${date}`;
+  }
+};
 
 const BadOpsContext = createContext<BadOpsContextType | undefined>(undefined);
 
@@ -231,6 +260,35 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     receipts: false,
     sessions: false,
   });
+
+  // Financial & Shuttle Stats in-memory cache
+  const financialCacheRef = useRef<Map<string, FinancialSummaryData>>(new Map());
+  const shuttleStatsCacheRef = useRef<Map<string, ShuttleStatsData>>(new Map());
+
+  const getCachedFinancial = useCallback((timeRange: TimeRangeFilter, targetDate: Date | string) => {
+    const key = getPeriodCacheKey(timeRange, targetDate);
+    return financialCacheRef.current.get(key);
+  }, []);
+
+  const setCachedFinancial = useCallback((timeRange: TimeRangeFilter, targetDate: Date | string, data: FinancialSummaryData) => {
+    const key = getPeriodCacheKey(timeRange, targetDate);
+    financialCacheRef.current.set(key, data);
+  }, []);
+
+  const getCachedShuttleStats = useCallback((timeRange: TimeRangeFilter, targetDate: Date | string) => {
+    const key = getPeriodCacheKey(timeRange, targetDate);
+    return shuttleStatsCacheRef.current.get(key);
+  }, []);
+
+  const setCachedShuttleStats = useCallback((timeRange: TimeRangeFilter, targetDate: Date | string, data: ShuttleStatsData) => {
+    const key = getPeriodCacheKey(timeRange, targetDate);
+    shuttleStatsCacheRef.current.set(key, data);
+  }, []);
+
+  const invalidateFinancialCache = useCallback(() => {
+    financialCacheRef.current.clear();
+    shuttleStatsCacheRef.current.clear();
+  }, []);
 
   const refreshMembers = useCallback(async () => {
     try {
@@ -684,6 +742,7 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setIsNewSessionModalOpen(false);
       showToast(`Đã tạo phiên đánh mới với ${newSession.courts.length} sân!`);
       refreshMembers();
+      invalidateFinancialCache();
       return newSession;
     } catch (err: any) {
       console.error('Lỗi tạo phiên đánh:', err);
@@ -767,6 +826,7 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setSessions((prev) => prev.map((s) => (s.id === sessionId ? updated : s)));
     const res = await syncSessionToBackend(updated);
     if (res) {
+      invalidateFinancialCache();
       showToast('Đã lưu thông tin phiên đánh!');
       return true;
     }
@@ -1124,6 +1184,7 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (nextStatus === 'COMPLETED') {
         refreshShuttles();
       }
+      invalidateFinancialCache();
       return true;
     }
     return false;
@@ -1134,6 +1195,7 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const updated = await playSessionApi.cancel(sessionId);
       setSessions((prev) => prev.map((s) => (s.id === sessionId ? updated : s)));
       setSelectedSessionId(null);
+      invalidateFinancialCache();
       showToast('Đã hủy phiên đánh cầu!');
     } catch (err: any) {
       console.error('Lỗi khi hủy phiên:', err);
@@ -1148,6 +1210,7 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (selectedSessionId === sessionId) {
         setSelectedSessionId(null);
       }
+      invalidateFinancialCache();
       showToast('Đã xóa phiên đánh cầu!');
     } catch (err: any) {
       console.error('Lỗi khi xóa phiên:', err);
@@ -1315,6 +1378,7 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       });
       setReceipts((prev) => [newReceipt, ...prev]);
       await refreshShuttles();
+      invalidateFinancialCache();
       setIsNewReceiptModalOpen(false);
       showToast('Đã lưu phiếu nhập cầu!');
     } catch (err: any) {
@@ -1398,6 +1462,11 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         isLoadingReceipts,
         getCourtName,
         getSessionCourtsDisplay,
+        getCachedFinancial,
+        setCachedFinancial,
+        getCachedShuttleStats,
+        setCachedShuttleStats,
+        invalidateFinancialCache,
       }}
     >
       {children}
