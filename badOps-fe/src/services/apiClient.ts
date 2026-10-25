@@ -10,6 +10,27 @@ export const apiClient = axios.create({
   timeout: 10000,
 });
 
+// Biến lưu trữ hàm lấy token từ Clerk
+let tokenGetter: (() => Promise<string | null>) | null = null;
+
+export const setAuthTokenGetter = (getter: () => Promise<string | null>) => {
+  tokenGetter = getter;
+};
+
+// 1. Request Interceptor: Tự động đính kèm Bearer token trước khi gửi request
+apiClient.interceptors.request.use(
+  async (config) => {
+    if (tokenGetter) {
+      const token = await tokenGetter();
+      if (token) {
+        config.headers.Authorization = `Bearer ${token}`;
+      }
+    }
+    return config;
+  },
+  (error) => Promise.reject(error)
+);
+
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
