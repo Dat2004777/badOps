@@ -1,8 +1,9 @@
 import React from 'react';
-import { Layers, ReceiptText } from 'lucide-react';
+import { Layers, ReceiptText, ClipboardCheck } from 'lucide-react';
 import { useBadOps } from '@/context/BadOpsContext';
 import { ShuttleListSubscreen } from './ShuttleListSubscreen';
 import { ShuttleReceiptsSubscreen } from './ShuttleReceiptsSubscreen';
+import { ShuttleAuditSubscreen } from './ShuttleAuditSubscreen';
 import { cn } from '@/lib/utils';
 
 export const ShuttlecockView: React.FC = () => {
@@ -43,11 +44,6 @@ export const ShuttlecockView: React.FC = () => {
             style={{ width: `${percentage}%` }}
           />
         </div>
-
-        {/* <div className="flex justify-between text-[11px] text-emerald-200 mt-1.5 font-medium">
-          <span>Tiêu hao trung bình: {averagePerSession} quả/buổi</span>
-          <span>Ước tính đủ: {estimatedSessions} buổi</span>
-        </div> */}
       </div>
 
       {/* Sub-tabs Switcher */}
@@ -77,10 +73,25 @@ export const ShuttlecockView: React.FC = () => {
           <ReceiptText className="w-3.5 h-3.5" />
           <span>Lịch sử nhập</span>
         </button>
+
+        <button
+          onClick={() => setShuttleSubTab('audit')}
+          className={cn(
+            "flex-1 py-2 rounded-xl transition-all flex items-center justify-center gap-1.5 active:scale-95",
+            shuttleSubTab === 'audit'
+              ? "bg-white text-emerald-950 shadow-sm font-bold"
+              : "text-slate-500 hover:text-slate-800 font-semibold"
+          )}
+        >
+          <ClipboardCheck className="w-3.5 h-3.5 text-teal-600" />
+          <span>Kiểm kho</span>
+        </button>
       </div>
 
       {/* Subscreens */}
-      {shuttleSubTab === 'list' ? <ShuttleListSubscreen /> : <ShuttleReceiptsSubscreen />}
+      {shuttleSubTab === 'list' && <ShuttleListSubscreen />}
+      {shuttleSubTab === 'receipts' && <ShuttleReceiptsSubscreen />}
+      {shuttleSubTab === 'audit' && <ShuttleAuditSubscreen />}
     </section>
   );
 };

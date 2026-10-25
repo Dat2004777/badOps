@@ -53,6 +53,9 @@
   const NewReceiptModal = React.lazy(() =>
     import('@/modules/shuttles/NewReceiptModal').then((m) => ({ default: m.NewReceiptModal }))
   );
+  const StockAuditModal = React.lazy(() =>
+    import('@/modules/shuttles/StockAuditModal').then((m) => ({ default: m.StockAuditModal }))
+  );
 
   const ViewFallback: React.FC = () => (
     <div className="flex flex-col items-center justify-center min-h-[50vh] space-y-3">
@@ -71,6 +74,7 @@
       editingCourtId,
       editingShuttleId,
       isNewReceiptModalOpen,
+      isStockAuditModalOpen,
     } = useBadOps();
 
     return (
@@ -100,6 +104,7 @@
           {editingCourtId !== null && <CourtModal />}
           {editingShuttleId !== null && <ShuttleModal />}
           {isNewReceiptModalOpen && <NewReceiptModal />}
+          {isStockAuditModalOpen && <StockAuditModal />}
         </Suspense>
 
         {/* Toast Notification (Highest z-index & DOM position above all modals) */}
