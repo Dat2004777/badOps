@@ -9,7 +9,9 @@ export const Header: React.FC = () => {
   const getAddButtonText = () => {
     switch (activeTab) {
       case 'shuttlecock':
-        return shuttleSubTab === 'receipts' ? 'Nhập cầu' : 'Cầu';
+        if (shuttleSubTab === 'receipts') return 'Nhập cầu';
+        if (shuttleSubTab === 'audit') return 'Kiểm kho';
+        return 'Cầu';
       case 'court':
         return 'Sân';
       case 'members':

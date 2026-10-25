@@ -46,8 +46,23 @@ model Shuttle {
 
   receipts           ShuttleReceipt[]
   sessionShuttles    SessionShuttle[]
+  audits             ShuttleAudit[]
 
   @@map("shuttles")
+}
+
+model ShuttleAudit {
+  id               Int      @id @default(autoincrement())
+  shuttleId        Int      @map("shuttle_id")
+  adjustmentType   String   @map("adjustment_type") // INCREASE | DECREASE
+  quantityChanged  Int      @map("quantity_changed")
+  previousQuantity Int      @map("previous_quantity")
+  newQuantity      Int      @map("new_quantity")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  shuttle          Shuttle  @relation(fields: [shuttleId], references: [id])
+
+  @@map("shuttle_audits")
 }
 
 model ShuttleReceipt {

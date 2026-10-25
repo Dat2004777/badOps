@@ -13,6 +13,7 @@ import {
   ShuttleStatsData,
   TimeRangeFilter,
   RealtimeAlertsData,
+  ShuttleAudit,
 } from '@/types';
 
 import { ToastType } from '@/components/ui/toast';
@@ -20,6 +21,7 @@ import { memberApi } from '@/services/memberApi';
 import { courtApi } from '@/services/courtApi';
 import { shuttleApi } from '@/services/shuttleApi';
 import { shuttleReceiptApi } from '@/services/shuttleReceiptApi';
+import { shuttleAuditApi } from '@/services/shuttleAuditApi';
 import { playSessionApi, UpdatePlaySessionPayload } from '@/services/playSessionApi';
 import { analyticsApi } from '@/services/analyticsApi';
 import { calculateDurationHours } from '@/utils/formatters';
@@ -57,6 +59,7 @@ interface BadOpsContextType {
   editingCourtId: number | 'new' | null;
   editingShuttleId: number | 'new' | null;
   isNewReceiptModalOpen: boolean;
+  isStockAuditModalOpen: boolean;
 
   // Navigation & Toast Actions
   setActiveTab: (tab: MainTabType) => void;
@@ -77,6 +80,8 @@ interface BadOpsContextType {
   closeShuttleModal: () => void;
   openNewReceiptModal: () => void;
   closeNewReceiptModal: () => void;
+  openStockAuditModal: () => void;
+  closeStockAuditModal: () => void;
 
   // Sessions Actions
   createSession: (data: {
@@ -154,6 +159,16 @@ interface BadOpsContextType {
   }) => Promise<void>;
   refreshReceipts: () => Promise<void>;
   isLoadingReceipts: boolean;
+
+  // Stock Audits
+  audits: ShuttleAudit[];
+  isLoadingAudits: boolean;
+  refreshAudits: (silent?: boolean) => Promise<void>;
+  createAudit: (data: {
+    shuttleId: number;
+    adjustmentType: 'INCREASE' | 'DECREASE';
+    quantityChanged: number;
+  }) => Promise<void>;
 
   // Helper
   getCourtName: (courtId: number) => string;
@@ -239,6 +254,8 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [isLoadingShuttles, setIsLoadingShuttles] = useState(false);
   const [receipts, setReceipts] = useState<ShuttleReceipt[]>([]);
   const [isLoadingReceipts, setIsLoadingReceipts] = useState(false);
+  const [audits, setAudits] = useState<ShuttleAudit[]>([]);
+  const [isLoadingAudits, setIsLoadingAudits] = useState(false);
   const [sessions, setSessions] = useState<PlaySession[]>([]);
   const [isLoadingSessions, setIsLoadingSessions] = useState(false);
 
@@ -252,6 +269,7 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [editingCourtId, setEditingCourtId] = useState<number | 'new' | null>(null);
   const [editingShuttleId, setEditingShuttleId] = useState<number | 'new' | null>(null);
   const [isNewReceiptModalOpen, setIsNewReceiptModalOpen] = useState(false);
+  const [isStockAuditModalOpen, setIsStockAuditModalOpen] = useState(false);
 
   // Toast
   const [toast, setToast] = useState<ToastState>({
@@ -265,6 +283,7 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     courts: false,
     shuttles: false,
     receipts: false,
+    audits: false,
     sessions: false,
   });
 
@@ -369,6 +388,21 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   }, []);
 
+  const refreshAudits = useCallback(async (silent = false) => {
+    try {
+      if (!silent && !loadedEntitiesRef.current.audits) {
+        setIsLoadingAudits(true);
+      }
+      const data = await shuttleAuditApi.getAll();
+      setAudits(data);
+      loadedEntitiesRef.current.audits = true;
+    } catch (err: any) {
+      console.error('Lỗi tải lịch sử kiểm kho từ BE:', err);
+    } finally {
+      setIsLoadingAudits(false);
+    }
+  }, []);
+
   const refreshSessions = useCallback(async () => {
     try {
       setIsLoadingSessions(true);
@@ -407,6 +441,14 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   }, [refreshReceipts]);
 
+  const ensureAuditsLoaded = useCallback(() => {
+    if (!loadedEntitiesRef.current.audits) {
+      refreshAudits();
+    } else {
+      refreshAudits(true);
+    }
+  }, [refreshAudits]);
+
   const ensureSessionsLoaded = useCallback(() => {
     if (!loadedEntitiesRef.current.sessions) {
       refreshSessions();
@@ -437,6 +479,8 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ensureShuttlesLoaded();
         if (shuttleSubTab === 'receipts') {
           ensureReceiptsLoaded();
+        } else if (shuttleSubTab === 'audit') {
+          ensureAuditsLoaded();
         }
         break;
       case 'court':
@@ -483,6 +527,10 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ensureShuttlesLoaded();
       ensureReceiptsLoaded();
     }
+    if (isStockAuditModalOpen) {
+      ensureShuttlesLoaded();
+      ensureAuditsLoaded();
+    }
   }, [
     selectedSessionId,
     isNewSessionModalOpen,
@@ -490,11 +538,13 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     editingCourtId,
     editingShuttleId,
     isNewReceiptModalOpen,
+    isStockAuditModalOpen,
     ensureSessionsLoaded,
     ensureCourtsLoaded,
     ensureMembersLoaded,
     ensureShuttlesLoaded,
     ensureReceiptsLoaded,
+    ensureAuditsLoaded,
   ]);
 
   const showToast = (message: string, type: ToastType = 'success') => {
@@ -515,6 +565,8 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       case 'shuttlecock':
         if (shuttleSubTab === 'receipts') {
           setIsNewReceiptModalOpen(true);
+        } else if (shuttleSubTab === 'audit') {
+          setIsStockAuditModalOpen(true);
         } else {
           setEditingShuttleId('new');
         }
@@ -544,6 +596,9 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const openNewReceiptModal = () => setIsNewReceiptModalOpen(true);
   const closeNewReceiptModal = () => setIsNewReceiptModalOpen(false);
+
+  const openStockAuditModal = () => setIsStockAuditModalOpen(true);
+  const closeStockAuditModal = () => setIsStockAuditModalOpen(false);
 
   const getCourtName = (courtId: number) => {
     const court = courts.find((c) => c.id === courtId);
@@ -1427,6 +1482,44 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   };
 
+  // --- AUDITS ---
+  const createAudit = async ({
+    shuttleId,
+    adjustmentType,
+    quantityChanged,
+  }: {
+    shuttleId: number;
+    adjustmentType: 'INCREASE' | 'DECREASE';
+    quantityChanged: number;
+  }) => {
+    try {
+      const newAudit = await shuttleAuditApi.create({
+        shuttleId,
+        adjustmentType,
+        quantityChanged,
+      });
+
+      setAudits((prev) => [newAudit, ...prev]);
+      setShuttles((prev) =>
+        prev.map((s) =>
+          s.id === shuttleId ? { ...s, remainingQuantity: newAudit.newQuantity } : s
+        )
+      );
+      invalidateFinancialCache();
+      refreshRealtimeAlerts(true);
+      setIsStockAuditModalOpen(false);
+      showToast(
+        adjustmentType === 'INCREASE'
+          ? `Đã tăng ${quantityChanged} quả cho "${newAudit.shuttleName || 'loại cầu'}"!`
+          : `Đã giảm ${quantityChanged} quả cho "${newAudit.shuttleName || 'loại cầu'}"!`
+      );
+    } catch (err: any) {
+      console.error('Error creating audit:', err);
+      showToast(err.message || 'Lỗi khi kiểm kho!', 'error');
+      throw err;
+    }
+  };
+
   return (
     <BadOpsContext.Provider
       value={{
@@ -1499,6 +1592,13 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         createReceipt,
         refreshReceipts,
         isLoadingReceipts,
+        audits,
+        isLoadingAudits,
+        isStockAuditModalOpen,
+        openStockAuditModal,
+        closeStockAuditModal,
+        refreshAudits,
+        createAudit,
         getCourtName,
         getSessionCourtsDisplay,
         getCachedFinancial,

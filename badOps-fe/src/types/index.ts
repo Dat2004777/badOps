@@ -90,7 +90,18 @@ export interface PlaySession {
 }
 
 export type MainTabType = 'dashboard' | 'booking' | 'shuttlecock' | 'court' | 'members';
-export type ShuttleSubTabType = 'list' | 'receipts';
+export type ShuttleSubTabType = 'list' | 'receipts' | 'audit';
+
+export interface ShuttleAudit {
+  id: number;
+  shuttleId: number;
+  shuttleName?: string;
+  adjustmentType: 'INCREASE' | 'DECREASE';
+  quantityChanged: number;
+  previousQuantity: number;
+  newQuantity: number;
+  createdAt: string;
+}
 
 export type TimeRangeFilter = 'day' | 'week' | 'month' | 'year' | 'all';
 
