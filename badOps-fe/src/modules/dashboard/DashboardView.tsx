@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback, Suspense } from "react";
 import { Calendar, AlertCircle, TrendingUp, Layers } from "lucide-react";
 import {
   TimeRangeFilter,
-  RealtimeAlertsData,
   FinancialSummaryData,
   ShuttleStatsData,
 } from "@/types";
@@ -36,6 +35,9 @@ type DashboardSubTab = "sessions_shuttles" | "debtors" | "financial";
 
 export const DashboardView: React.FC = () => {
   const {
+    realtimeAlerts,
+    isLoadingRealtimeAlerts,
+    refreshRealtimeAlerts,
     getCachedFinancial,
     setCachedFinancial,
     getCachedShuttleStats,
@@ -55,10 +57,6 @@ export const DashboardView: React.FC = () => {
     useState<TimeRangeFilter>("month");
   const [shuttleTargetDate, setShuttleTargetDate] = useState<Date>(new Date());
 
-  // Data states
-  const [realtimeAlerts, setRealtimeAlerts] =
-    useState<RealtimeAlertsData | null>(null);
-
   // Khởi tạo ngay từ Context cache nếu đã có sẵn (0ms render khi chuyển tab hoặc remount!)
   const [financial, setFinancial] = useState<FinancialSummaryData | null>(() =>
     getCachedFinancial(finTimeRange, finTargetDate) || null
@@ -70,16 +68,6 @@ export const DashboardView: React.FC = () => {
   // Loading states
   const [isLoadingFin, setIsLoadingFin] = useState(false);
   const [isLoadingShuttle, setIsLoadingShuttle] = useState(false);
-
-  // Fetch realtime alerts (Group A)
-  const fetchRealtimeAlerts = useCallback(async () => {
-    try {
-      const data = await analyticsApi.getRealtimeAlerts();
-      setRealtimeAlerts(data);
-    } catch (err: any) {
-      console.error("Lỗi tải realtime alerts:", err);
-    }
-  }, []);
 
   // Fetch financial summary (Phần 1) - Ưu tiên đọc từ cache
   const fetchFinancialAnalytics = useCallback(async (force = false) => {
@@ -125,10 +113,10 @@ export const DashboardView: React.FC = () => {
     }
   }, [shuttleTimeRange, shuttleTargetDate, getCachedShuttleStats, setCachedShuttleStats]);
 
-  // Initial fetch for Realtime alerts (Group A)
+  // SWR: Tự động revalidate ngầm realtime alerts khi màn hình Dashboard mount
   useEffect(() => {
-    fetchRealtimeAlerts();
-  }, [fetchRealtimeAlerts]);
+    refreshRealtimeAlerts(true);
+  }, [refreshRealtimeAlerts]);
 
   // Lazy-load API for Financial metrics: only when subtab is financial
   useEffect(() => {
@@ -221,20 +209,30 @@ export const DashboardView: React.FC = () => {
       {/* TAB 1: Phiên đánh cầu & Thông báo tồn kho cầu */}
       {activeSubTab === "sessions_shuttles" && (
         <div className="space-y-4 pt-1 animate-in fade-in duration-200">
-          {/* Phiên đánh cầu sắp tới */}
-          <UpcomingSessionsSection
-            sessions={realtimeAlerts?.upcomingSessions || []}
-          />
+          {isLoadingRealtimeAlerts && !realtimeAlerts ? (
+            <DashboardSectionLoading />
+          ) : (
+            <>
+              {/* Phiên đánh cầu sắp tới */}
+              <UpcomingSessionsSection
+                sessions={realtimeAlerts?.upcomingSessions || []}
+              />
 
-          {/* Tồn kho cầu hiện tại */}
-          <StockAlertCard stockSummary={realtimeAlerts?.stockSummary} />
+              {/* Tồn kho cầu hiện tại */}
+              <StockAlertCard stockSummary={realtimeAlerts?.stockSummary} />
+            </>
+          )}
         </div>
       )}
 
       {/* TAB 2: Công nợ thành viên */}
       {activeSubTab === "debtors" && (
         <div className="space-y-4 pt-1 animate-in fade-in duration-200">
-          <DebtorsSection debtorsData={realtimeAlerts?.debtParticipants} />
+          {isLoadingRealtimeAlerts && !realtimeAlerts ? (
+            <DashboardSectionLoading />
+          ) : (
+            <DebtorsSection debtorsData={realtimeAlerts?.debtParticipants} />
+          )}
         </div>
       )}
 
