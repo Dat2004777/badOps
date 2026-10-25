@@ -1,15 +1,17 @@
-import { requireAuth } from '@clerk/express';
 import { Request, Response, NextFunction } from 'express';
+import { requireAuth, getAuth } from '@clerk/express';
 
 export const requireAdmin = [
   requireAuth(),
   (req: Request, res: Response, next: NextFunction) => {
-    const auth = (req as any).auth;
+    // 1. Dùng getAuth(req) theo đúng chuẩn của @clerk/express
+    const auth = getAuth(req);
     const currentUserId = auth?.userId;
-    const allowedAdminId = process.env.ADMIN_CLERK_ID;
+    const allowedAdminId = process.env.ADMIN_CLERK_ID?.trim();
 
-    // Chặn ngay lập tức nếu không đúng User ID admin
+    // 2. Chặn nếu không khớp Admin ID
     if (!currentUserId || currentUserId !== allowedAdminId) {
+      console.warn(`[Auth 403] User: ${currentUserId} | Allowed: ${allowedAdminId}`);
       return res.status(403).json({
         message: 'Forbidden: Bạn không có quyền truy cập hệ thống này.',
       });
