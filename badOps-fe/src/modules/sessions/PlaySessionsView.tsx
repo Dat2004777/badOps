@@ -19,7 +19,11 @@ export const PlaySessionsView: React.FC = () => {
   };
 
   const q = searchTerm.toLowerCase().trim();
-  const filteredSessions = sessions.filter((session) => {
+  const sortedSessions = [...sessions].sort(
+    (a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime()
+  );
+
+  const filteredSessions = sortedSessions.filter((session) => {
     const courtsDisplay = getSessionCourtsDisplay(session).toLowerCase();
     const note = (session.note || '').toLowerCase();
     const time = formatTimeRange(session.startTime, session.endTime);
