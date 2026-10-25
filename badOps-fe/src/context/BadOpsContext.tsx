@@ -12,6 +12,7 @@ import {
   FinancialSummaryData,
   ShuttleStatsData,
   TimeRangeFilter,
+  RealtimeAlertsData,
 } from '@/types';
 
 import { ToastType } from '@/components/ui/toast';
@@ -20,6 +21,7 @@ import { courtApi } from '@/services/courtApi';
 import { shuttleApi } from '@/services/shuttleApi';
 import { shuttleReceiptApi } from '@/services/shuttleReceiptApi';
 import { playSessionApi, UpdatePlaySessionPayload } from '@/services/playSessionApi';
+import { analyticsApi } from '@/services/analyticsApi';
 import { calculateDurationHours } from '@/utils/formatters';
 
 export interface SessionDetailSavePayload {
@@ -163,6 +165,11 @@ interface BadOpsContextType {
   getCachedShuttleStats: (timeRange: TimeRangeFilter, targetDate: Date | string) => ShuttleStatsData | undefined;
   setCachedShuttleStats: (timeRange: TimeRangeFilter, targetDate: Date | string, data: ShuttleStatsData) => void;
   invalidateFinancialCache: () => void;
+
+  // Realtime Alerts Cache (Dashboard Subtabs: Phiên & Cầu, Công nợ)
+  realtimeAlerts: RealtimeAlertsData | null;
+  isLoadingRealtimeAlerts: boolean;
+  refreshRealtimeAlerts: (silent?: boolean) => Promise<void>;
 }
 
 export const getPeriodCacheKey = (range: TimeRangeFilter, targetDate: Date | string): string => {
@@ -288,6 +295,26 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const invalidateFinancialCache = useCallback(() => {
     financialCacheRef.current.clear();
     shuttleStatsCacheRef.current.clear();
+  }, []);
+
+  // Realtime Alerts SWR Cache
+  const [realtimeAlerts, setRealtimeAlerts] = useState<RealtimeAlertsData | null>(null);
+  const [isLoadingRealtimeAlerts, setIsLoadingRealtimeAlerts] = useState(false);
+  const realtimeAlertsRef = useRef<RealtimeAlertsData | null>(null);
+
+  const refreshRealtimeAlerts = useCallback(async (silent = false) => {
+    try {
+      if (!silent && !realtimeAlertsRef.current) {
+        setIsLoadingRealtimeAlerts(true);
+      }
+      const data = await analyticsApi.getRealtimeAlerts();
+      realtimeAlertsRef.current = data;
+      setRealtimeAlerts(data);
+    } catch (err: any) {
+      console.error('Lỗi tải realtime alerts từ BE:', err);
+    } finally {
+      setIsLoadingRealtimeAlerts(false);
+    }
   }, []);
 
   const refreshMembers = useCallback(async () => {
@@ -420,7 +447,8 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         break;
       case 'dashboard':
       default:
-        // Dashboard relies on analytics realtime-alerts API on-demand.
+        // Dashboard realtime alerts: SWR (silent if already cached, spinner only on initial cold boot)
+        refreshRealtimeAlerts(realtimeAlertsRef.current !== null);
         break;
     }
   }, [
@@ -431,6 +459,7 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     ensureMembersLoaded,
     ensureShuttlesLoaded,
     ensureReceiptsLoaded,
+    refreshRealtimeAlerts,
   ]);
 
   // Lazy-load APIs when modals are opened on-demand
@@ -743,6 +772,7 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       showToast(`Đã tạo phiên đánh mới với ${newSession.courts.length} sân!`);
       refreshMembers();
       invalidateFinancialCache();
+      refreshRealtimeAlerts(true);
       return newSession;
     } catch (err: any) {
       console.error('Lỗi tạo phiên đánh:', err);
@@ -827,6 +857,7 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const res = await syncSessionToBackend(updated);
     if (res) {
       invalidateFinancialCache();
+      refreshRealtimeAlerts(true);
       showToast('Đã lưu thông tin phiên đánh!');
       return true;
     }
@@ -1138,6 +1169,7 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const updated = { ...current, members: updatedMembers };
     setSessions((prev) => prev.map((s) => (s.id === sessionId ? updated : s)));
     await syncSessionToBackend(updated);
+    refreshRealtimeAlerts(true);
   };
 
   const transitionSessionStatus = async (
@@ -1185,6 +1217,7 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         refreshShuttles();
       }
       invalidateFinancialCache();
+      refreshRealtimeAlerts(true);
       return true;
     }
     return false;
@@ -1196,6 +1229,7 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setSessions((prev) => prev.map((s) => (s.id === sessionId ? updated : s)));
       setSelectedSessionId(null);
       invalidateFinancialCache();
+      refreshRealtimeAlerts(true);
       showToast('Đã hủy phiên đánh cầu!');
     } catch (err: any) {
       console.error('Lỗi khi hủy phiên:', err);
@@ -1211,6 +1245,7 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setSelectedSessionId(null);
       }
       invalidateFinancialCache();
+      refreshRealtimeAlerts(true);
       showToast('Đã xóa phiên đánh cầu!');
     } catch (err: any) {
       console.error('Lỗi khi xóa phiên:', err);
@@ -1317,6 +1352,7 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const newShuttle = await shuttleApi.create(trimmed, sellPrice);
       setShuttles((prev) => [newShuttle, ...prev.filter((s) => s.id !== newShuttle.id)]);
       setEditingShuttleId(null);
+      refreshRealtimeAlerts(true);
       showToast(`Đã thêm loại cầu "${newShuttle.shuttleName}"!`);
     } catch (err: any) {
       console.error('Error creating shuttle:', err);
@@ -1338,6 +1374,7 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         prev.map((s) => (s.id === id ? { ...s, ...updated } : s))
       );
       setEditingShuttleId(null);
+      refreshRealtimeAlerts(true);
       showToast(`Đã cập nhật loại cầu "${updated.shuttleName}"!`);
     } catch (err: any) {
       console.error('Error updating shuttle:', err);
@@ -1350,6 +1387,7 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       await shuttleApi.delete(id);
       setShuttles((prev) => prev.filter((s) => s.id !== id));
       setEditingShuttleId(null);
+      refreshRealtimeAlerts(true);
       showToast('Đã xóa loại cầu!');
     } catch (err: any) {
       console.error('Error deleting shuttle:', err);
@@ -1379,6 +1417,7 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setReceipts((prev) => [newReceipt, ...prev]);
       await refreshShuttles();
       invalidateFinancialCache();
+      refreshRealtimeAlerts(true);
       setIsNewReceiptModalOpen(false);
       showToast('Đã lưu phiếu nhập cầu!');
     } catch (err: any) {
@@ -1467,6 +1506,9 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         getCachedShuttleStats,
         setCachedShuttleStats,
         invalidateFinancialCache,
+        realtimeAlerts,
+        isLoadingRealtimeAlerts,
+        refreshRealtimeAlerts,
       }}
     >
       {children}
