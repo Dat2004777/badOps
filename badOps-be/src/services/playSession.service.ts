@@ -77,7 +77,7 @@ export const playSessionService = {
           select: playSessionSelect,
           skip,
           take: limit,
-          orderBy: { createdAt: "desc" },
+          orderBy: [{ startTime: "desc" }, { createdAt: "desc" }],
         }),
       ]);
 
@@ -94,7 +94,7 @@ export const playSessionService = {
 
     return await prisma.playSession.findMany({
       select: playSessionSelect,
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ startTime: "desc" }, { createdAt: "desc" }],
     });
   },
 

@@ -407,7 +407,10 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     try {
       setIsLoadingSessions(true);
       const data = await playSessionApi.getAll();
-      setSessions(data);
+      const sortedData = data.sort(
+        (a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime()
+      );
+      setSessions(sortedData);
       loadedEntitiesRef.current.sessions = true;
     } catch (err: any) {
       console.error('Lỗi tải danh sách phiên đánh từ BE:', err);
@@ -822,7 +825,11 @@ export const BadOpsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         shuttlesUsed: shuttlesPayload,
       });
 
-      setSessions((prev) => [newSession, ...prev]);
+      setSessions((prev) =>
+        [newSession, ...prev].sort(
+          (a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime()
+        )
+      );
       setIsNewSessionModalOpen(false);
       showToast(`Đã tạo phiên đánh mới với ${newSession.courts.length} sân!`);
       refreshMembers();
