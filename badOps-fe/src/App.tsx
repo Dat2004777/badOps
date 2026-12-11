@@ -113,7 +113,19 @@
     );
   };
 
+  const isDev = import.meta.env.DEV;
+
   export default function App() {
+    if (isDev) {
+      return (
+        <div className="min-h-screen w-full bg-slate-100 flex items-center justify-center">
+          <BadOpsProvider>
+            <BadOpsMain />
+          </BadOpsProvider>
+        </div>
+      );
+    }
+
     return (
       <div className="min-h-screen w-full bg-slate-100 flex items-center justify-center">
         {/* 1. Khi chưa đăng nhập: Hiện khung Sign-in */}

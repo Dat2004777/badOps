@@ -1,9 +1,23 @@
 import { Request, Response, NextFunction } from 'express';
 import { requireAuth, getAuth } from '@clerk/express';
 
+const isDevEnv = () =>
+  process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'dev';
+
+const clerkRequireAuth = requireAuth();
+
 export const requireAdmin = [
-  requireAuth(),
   (req: Request, res: Response, next: NextFunction) => {
+    if (isDevEnv()) {
+      return next();
+    }
+    return clerkRequireAuth(req, res, next);
+  },
+  (req: Request, res: Response, next: NextFunction) => {
+    if (isDevEnv()) {
+      return next();
+    }
+
     // 1. Dùng getAuth(req) theo đúng chuẩn của @clerk/express
     const auth = getAuth(req);
     const currentUserId = auth?.userId;
