@@ -130,18 +130,7 @@
       <div className="min-h-screen w-full bg-slate-100 flex items-center justify-center">
         {/* 1. Khi chưa đăng nhập: Hiện khung Sign-in */}
         <SignedOut>
-          <div className="w-full max-w-md p-4 flex flex-col items-center gap-3">
-            <div className="w-full max-w-[380px] rounded-2xl border border-teal-200 bg-teal-50/90 px-4 py-3 text-xs text-teal-900 shadow-sm">
-              <p className="font-bold text-teal-800 mb-1">Thông tin đăng nhập</p>
-              <div className="flex items-center justify-between">
-                <span>
-                  Tài khoản: <code className="font-bold bg-white px-1.5 py-0.5 rounded border border-teal-200">admin</code>
-                </span>
-                <span>
-                  Mật khẩu: <code className="font-bold bg-white px-1.5 py-0.5 rounded border border-teal-200">admin</code>
-                </span>
-              </div>
-            </div>
+          <div className="w-full max-w-md p-4 flex justify-center">
             <SignIn
               signUpUrl={undefined}
               appearance={{
