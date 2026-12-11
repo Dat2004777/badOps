@@ -1,4 +1,4 @@
-# BadmiOps
+# BadOps
 
 Hệ thống quản lý vận hành nhóm / câu lạc bộ cầu lông toàn diện (quản lý buổi chơi, sân, thành viên, tồn kho cầu và thống kê tài chính), được thiết kế tối ưu cho giao diện di động (mobile-first).
 
