@@ -122,6 +122,13 @@ Các script khác của Frontend:
 - `npm run preview` — Xem trước bản build production
 - `npm run lint` — Kiểm tra mã nguồn với `oxlint`
 
+## Xác thực & Tài khoản đăng nhập
+
+- **Tài khoản đăng nhập Clerk:**
+  - Tài khoản: `admin`
+  - Mật khẩu: `admin`
+- **Môi trường phát triển (`dev`):** Xác thực Clerk được tự động bỏ qua khi Backend chạy với `NODE_ENV=development` (hoặc `dev`) và Frontend chạy ở chế độ dev của Vite (`import.meta.env.DEV`).
+
 ## Tổng quan API Endpoints
 
 Tất cả endpoint dưới `/api/*` đều yêu cầu xác thực Admin qua Clerk (`requireAdmin`):
